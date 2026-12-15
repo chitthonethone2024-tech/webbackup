@@ -23,7 +23,7 @@ Flask mini app connected to a Telegram bot.
 - `static/css/style.css` — shared theme and responsive layout
 - `static/js/app.js` — Telegram Mini App initialization and shared UI helpers
 - `db.py` — MongoDB/local JSON data access layer
-- `config_store.py` — configuration loaded from environment or `data/config.json`
+- `config_store.py` — configuration loaded from environment, shared MongoDB when `MONGO_URI` is set, or local `data/config.json` for no-Mongo development
 
 ## Product and safety
 

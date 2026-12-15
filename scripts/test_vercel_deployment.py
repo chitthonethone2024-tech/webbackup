@@ -45,6 +45,27 @@ class SettingsCollection:
             self.values[key.removeprefix('values.')] = value
 
 
+class MigratingSettingsCollection(SettingsCollection):
+    def find_one(self, query):
+        assert query == {'_id': 'web_config'}
+        self.reads += 1
+        return {'values': copy.deepcopy(self.values)} if self.values else None
+
+    def update_one(self, query, update, upsert=False):
+        assert query.get('_id') == 'web_config'
+        if set(update) == {'$set'}:
+            for key, value in update['$set'].items():
+                config_key = key.removeprefix('values.')
+                if query.get(f'values.{config_key}') == {'$exists': False} and config_key in self.values:
+                    continue
+                self.values[config_key] = value
+            return
+        assert upsert
+        assert set(update) == {'$setOnInsert'}
+        if not self.values:
+            self.values.update(copy.deepcopy(update['$setOnInsert']['values']))
+
+
 class VercelTests(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, VERCEL_ENV)
@@ -76,6 +97,49 @@ class VercelTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 config_store.save({'SITE_TITLE': 'Guess'})
             write.assert_not_called()
+
+    def test_non_vercel_mongo_config_persists_and_migrates_local_event(self):
+        store = MigratingSettingsCollection()
+        with tempfile.TemporaryDirectory() as tmp:
+            legacy_file = Path(tmp) / 'config.json'
+            legacy_event = '{"enabled":true,"title":"Saved event"}'
+            legacy_file.write_text(__import__('json').dumps({
+                'EVENT_CONFIG': legacy_event, 'DB_NAME': 'legacy_database'
+            }))
+            with patch.dict(os.environ, {'VERCEL': '', 'MONGO_URI': 'mongodb://synthetic.invalid', 'DB_NAME': ''}), \
+                 patch('config_store._collection', return_value=store), \
+                 patch.object(config_store, '_CONFIG_FILE', legacy_file), \
+                 patch.object(Path, 'write_text', side_effect=AssertionError('remote config must not write local JSON')):
+                config_store.reload()
+                with web.app.test_request_context('/'):
+                    self.assertEqual(config_store.get('EVENT_CONFIG'), legacy_event)
+                    self.assertEqual(config_store.get('DB_NAME'), 'legacy_database')
+                    self.assertEqual(web._event_config()['title'], 'Saved event')
+                self.assertEqual(store.values['EVENT_CONFIG'], legacy_event)
+
+                updated_event = '{"enabled":true,"title":"Updated event"}'
+                config_store.save({'EVENT_CONFIG': updated_event})
+                with web.app.test_request_context('/'):
+                    self.assertEqual(config_store.get('EVENT_CONFIG'), updated_event)
+                    self.assertEqual(web._event_config()['title'], 'Updated event')
+                self.assertEqual(store.values['EVENT_CONFIG'], updated_event)
+
+    def test_legacy_event_migrates_without_overwriting_existing_shared_settings(self):
+        store = MigratingSettingsCollection()
+        store.values['SITE_TITLE'] = 'Remote title'
+        with tempfile.TemporaryDirectory() as tmp:
+            legacy_file = Path(tmp) / 'config.json'
+            legacy_event = '{"enabled":true,"title":"Legacy event"}'
+            legacy_file.write_text(__import__('json').dumps({
+                'EVENT_CONFIG': legacy_event, 'SITE_TITLE': 'Local title'
+            }))
+            with patch.dict(os.environ, {'VERCEL': '', 'MONGO_URI': 'mongodb://synthetic.invalid', 'DB_NAME': 'waifu_test'}), \
+                 patch('config_store._collection', return_value=store), \
+                 patch.object(config_store, '_CONFIG_FILE', legacy_file):
+                config_store.reload()
+                with web.app.test_request_context('/'):
+                    self.assertEqual(config_store.get('EVENT_CONFIG'), legacy_event)
+                    self.assertEqual(config_store.get('SITE_TITLE'), 'Remote title')
 
     def test_database_failure_never_falls_back(self):
         with patch('db._db', None), patch('db.MongoWebDB', side_effect=RuntimeError('offline')), patch('db.LocalWebDB') as local:

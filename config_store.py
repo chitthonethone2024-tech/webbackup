@@ -1,6 +1,6 @@
 """
 web/config_store.py — Runtime configuration store for the web app.
-Priority: environment variables > MongoDB on Vercel, local JSON elsewhere.
+Priority: environment variables > MongoDB when MONGO_URI is set > local JSON.
 """
 from __future__ import annotations
 import json
@@ -10,16 +10,28 @@ from threading import Lock
 
 from flask import g, has_request_context
 from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
 
 _CONFIG_FILE = Path("data/config.json")
 _cache: dict | None = None
 _mongo_client = None
 _mongo_lock = Lock()
 _BOOTSTRAP_KEYS = {"MONGO_URI", "DB_NAME", "SESSION_SECRET"}
+_REMOTE_ENV_ONLY_KEYS = {"MONGO_URI", "SESSION_SECRET"}
 
 
 def is_serverless() -> bool:
     return os.environ.get("VERCEL") == "1"
+
+
+def _uses_remote_store() -> bool:
+    return is_serverless() or bool(os.environ.get("MONGO_URI", "").strip())
+
+
+def _protected_config_keys() -> set[str]:
+    # Vercel keeps all bootstrap config environment-only; other hosts may
+    # retain DB_NAME from their existing saved runtime settings.
+    return _BOOTSTRAP_KEYS if is_serverless() else _REMOTE_ENV_ONLY_KEYS
 
 
 def _collection():
@@ -27,7 +39,7 @@ def _collection():
     global _mongo_client
     uri = os.environ.get("MONGO_URI", "").strip()
     if not uri:
-        raise RuntimeError("Set MONGO_URI in Vercel environment variables.")
+        raise RuntimeError("Set MONGO_URI in the host environment to use shared configuration.")
     with _mongo_lock:
         if _mongo_client is None:
             _mongo_client = MongoClient(uri, serverSelectionTimeoutMS=5000,
@@ -40,17 +52,49 @@ def _remote_load() -> dict:
     # One read per request; a different instance's edits appear next request.
     if has_request_context() and hasattr(g, "web_config"):
         return g.web_config
-    doc = _collection().find_one({"_id": "web_config"}) or {}
+    collection = _collection()
+    doc = collection.find_one({"_id": "web_config"})
+    if doc is None:
+        # One-time migration for deployments that previously wrote settings
+        # to an instance-local config.json file (e.g. Railway/Render).
+        legacy = {key: value for key, value in _local_load().items()
+                  if key not in _protected_config_keys()}
+        if legacy:
+            try:
+                collection.update_one(
+                    {"_id": "web_config"},
+                    {"$setOnInsert": {"values": legacy}},
+                    upsert=True,
+                )
+            except DuplicateKeyError:
+                # Another instance won the first-write race; read its document.
+                pass
+            doc = collection.find_one({"_id": "web_config"})
+    else:
+        legacy = {key: value for key, value in _local_load().items()
+                  if key not in _protected_config_keys()}
+    if legacy and doc:
+        # Preserve already-shared values; atomically fill only missing keys.
+        remote_values = doc.get("values", {})
+        if not isinstance(remote_values, dict):
+            remote_values = {}
+        for key, value in legacy.items():
+            if key not in remote_values:
+                collection.update_one(
+                    {"_id": "web_config", f"values.{key}": {"$exists": False}},
+                    {"$set": {f"values.{key}": value}},
+                )
+        if any(key not in remote_values for key in legacy):
+            doc = collection.find_one({"_id": "web_config"}) or doc
+    doc = doc or {}
     values = doc.get("values", {})
     if has_request_context():
         g.web_config = values
     return values
 
 
-def _load() -> dict:
+def _local_load() -> dict:
     global _cache
-    if is_serverless():
-        return _remote_load()
     if _cache is None:
         try:
             if _CONFIG_FILE.exists():
@@ -62,12 +106,18 @@ def _load() -> dict:
     return _cache
 
 
+def _load() -> dict:
+    return _remote_load() if _uses_remote_store() else _local_load()
+
+
 def get(key: str, default: str = "") -> str:
     """Environment values override the deployment's persistent store."""
     val = os.environ.get(key, "").strip()
     if val:
         return val
     if is_serverless() and key in _BOOTSTRAP_KEYS:
+        return default
+    if _uses_remote_store() and key in _REMOTE_ENV_ONLY_KEYS:
         return default
     return str(_load().get(key, default)).strip()
 
@@ -80,11 +130,12 @@ def get_int(key: str, default: int = 0) -> int:
 
 
 def save(data: dict) -> None:
-    """Persist partial edits atomically to MongoDB on Vercel or local JSON."""
+    """Persist settings to shared MongoDB when configured, else local JSON."""
     global _cache
-    if is_serverless():
+    if _uses_remote_store():
+        protected_keys = _protected_config_keys()
         updates = {f"values.{k}": v for k, v in data.items()
-                   if v is not None and k not in _BOOTSTRAP_KEYS}
+                   if v is not None and k not in protected_keys}
         if updates:
             _collection().update_one({"_id": "web_config"}, {"$set": updates}, upsert=True)
         reload()

@@ -38,11 +38,11 @@ MongoDB Atlas **Network Access** မှာ Vercel function က ချိတ်�
 6. BotFather `/setdomain` မှာ production hostname သတ်မှတ်ပါ။ `/setmenubutton` (သို့) Main Mini App URL မှာ HTTPS app URL ထည့်ပါ။ Bot ရဲ့ `MARKET_URL` ကိုလည်း ဒီ URL နဲ့ပြောင်းပါ။
 7. Telegram ကနေ app ဖွင့်ပြီး login၊ balance၊ Admin → Appearance မှာ title/subtitle/logo save စမ်းပါ။ Incognito browser/နောက် device ကနေပြန်ဖွင့်ပြီး သိမ်းထားတာ ရှိနေကြောင်းစစ်ပါ။ Telegram ကနေဝင်တဲ့ production URL ကို သုံးပါ; Vercel Deployment Protection ဖွင့်ထားတဲ့ preview URL က visitors ကို ပိတ်ထားနိုင်ပါတယ်။
 
-### Vercel ပေါ်မှာ သိမ်းဆည်းပုံ
+### Hosted deployment configuration storage (Vercel, Render, Railway)
 
-- Owner title/subtitle/settings ကို MongoDB `bot_settings` collection ရဲ့ `web_config` document မှာ သိမ်းပါတယ်။ Logo၊ welcome images နဲ့ account data လည်း MongoDB မှာပဲ သိမ်းပါတယ်။ Database တူတဲ့ deployments တွေက settings ကို အတူသုံးပါတယ်။
-- Environment variable က saved setting ထက် ဦးစားပေးပါတယ်။ Owner panel ကပြောင်းမယ့် `SITE_TITLE`, `SITE_SUBTITLE`, `MAINTENANCE_MODE` တွေကို Vercel env မှာ မသတ်မှတ်ပါနဲ့။ `MONGO_URI`, `DB_NAME`, `SESSION_SECRET` ကို Vercel Settings ကနေသာပြောင်းပြီး redeploy လုပ်ပါ။
-- Existing server ရဲ့ `data/config.json` ကို Vercel ဆီ အလိုအလျောက် မကူးပါ။ Credentials ကို env ထဲထည့်ပြီး Appearance/settings ကို owner panel ကနေ ပြန်သိမ်းပါ။ Existing Mongo logo/user data ကို ဆက်သုံးပါတယ်။
+- `MONGO_URI` သတ်မှတ်ထားတဲ့ hosted deployments တွေမှာ owner title/subtitle/Event settings အပါအဝင် runtime configuration ကို MongoDB `bot_settings` collection ရဲ့ `web_config` document မှာ သိမ်းပါတယ်။ Logo၊ welcome images နဲ့ account data လည်း MongoDB မှာပဲ သိမ်းပါတယ်။ Database တူတဲ့ deployments တွေက settings ကို အတူသုံးပါတယ်။
+- Host environment variable က saved setting ထက် ဦးစားပေးပါတယ်။ Owner panel ကပြောင်းမယ့် `SITE_TITLE`, `SITE_SUBTITLE`, `MAINTENANCE_MODE` တွေကို Railway/Vercel/Render environment မှာ မသတ်မှတ်ပါနဲ့။ `MONGO_URI`, `DB_NAME`, `SESSION_SECRET` ကို host environment မှာသတ်မှတ်ပြီး redeploy လုပ်ပါ။
+- Legacy `data/config.json` ရှိပါက MongoDB `web_config` ထဲက မရှိသေးတဲ့ setting များကို ပထမဆုံးအကြိမ် shared MongoDB ထဲသို့ migrate လုပ်ပါမယ်။ Remote values ရှိပြီးသားဖြစ်ပါက ၎င်းတို့ကို မ overwrite လုပ်ပါ။ ထို့နောက် instance-local file သို့ ပြန်မကျပါ။
 - Cold start/redeploy က maintenance mode ကို မပြောင်းပါ။ MongoDB မရရင် local JSON ထဲ fallback မရေးပါ။
 - Static CSS/JS/images ကို build က `public/static` ဆီကူးပြီး Vercel CDN ကပို့ပါတယ်။ Telegram media cache က `/tmp` မှာ 128 MiB အထိသာထားတဲ့ ယာယီ cache ဖြစ်ပါတယ်။
 - Vercel ရဲ့ 4.5 MB request/response limit အတွက် **upload တစ်ဖိုင် 4 MiB အထိ** သာခွင့်ပြုပါတယ်။ Logo/welcome/ad upload UI က ကြိုစစ်ပေးပါတယ်။ Thumbnail ပြောင်းမည့် raster image ကို upstream မှ 12 MiB အထိဖတ်ပြီး ချုံ့ပါတယ်။ နောက်ဆုံး response နဲ့ video က 4 MiB ကျော်ရင် placeholder ပြပါတယ်။ ကြီးတဲ့ video တွေကို ဒီ proxy မှာ တိုက်ရိုက်မပို့နိုင်ပါ။
