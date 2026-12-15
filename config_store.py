@@ -43,7 +43,7 @@ def _collection():
     with _mongo_lock:
         if _mongo_client is None:
             _mongo_client = MongoClient(uri, serverSelectionTimeoutMS=5000,
-                                        connectTimeoutMS=5000, socketTimeoutMS=10000,
+                                        connectTimeoutMS=5000, socketTimeoutMS=30000,
                                         maxPoolSize=10)
     return _mongo_client[os.environ.get("DB_NAME", "").strip() or "waifu_bot"]["bot_settings"]
 

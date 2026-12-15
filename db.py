@@ -173,7 +173,7 @@ class MongoWebDB(WebControls, Cleaning):
         from pymongo import MongoClient, DESCENDING
         self._DESC = DESCENDING
         self._client = MongoClient(mongo_uri, serverSelectionTimeoutMS=6000,
-                                   connectTimeoutMS=5000, socketTimeoutMS=10000, maxPoolSize=10)
+                                   connectTimeoutMS=5000, socketTimeoutMS=30000, maxPoolSize=10)
         mdb = self._client[db_name]
         self._web_controls = mdb["web_controls"]
         self._users    = mdb["users"]
