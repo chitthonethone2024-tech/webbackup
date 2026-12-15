@@ -70,10 +70,13 @@ class VercelTests(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, VERCEL_ENV)
         env.start(); self.addCleanup(env.stop)
+        config_store.reload()
 
     def test_settings_persist_across_requests_and_keep_partial_edits(self):
         store = SettingsCollection()
-        with patch('config_store._collection', return_value=store), patch.object(Path, 'write_text', side_effect=AssertionError('read-only filesystem')):
+        with patch('config_store._collection', return_value=store), \
+             patch.object(Path, 'write_text', side_effect=AssertionError('read-only filesystem')), \
+             patch.object(config_store, '_REMOTE_CACHE_TTL_SECONDS', 0):
             with web.app.test_request_context('/'):
                 config_store.save({'SITE_TITLE': 'Guess', 'SITE_SUBTITLE': 'Catch'})
                 self.assertEqual(config_store.get('SITE_TITLE'), 'Guess')

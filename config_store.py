@@ -3,19 +3,27 @@ web/config_store.py — Runtime configuration store for the web app.
 Priority: environment variables > MongoDB when MONGO_URI is set > local JSON.
 """
 from __future__ import annotations
+from copy import deepcopy
 import json
+import logging
 import os
 from pathlib import Path
 from threading import Lock
+import time
 
 from flask import g, has_request_context
 from pymongo import MongoClient
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 _CONFIG_FILE = Path("data/config.json")
 _cache: dict | None = None
 _mongo_client = None
 _mongo_lock = Lock()
+_remote_cache: dict | None = None
+_remote_cache_at = 0.0
+_REMOTE_CACHE_TTL_SECONDS = 15.0
+_remote_cache_lock = Lock()
+_remote_fetch_lock = Lock()
 _BOOTSTRAP_KEYS = {"MONGO_URI", "DB_NAME", "SESSION_SECRET"}
 _REMOTE_ENV_ONLY_KEYS = {"MONGO_URI", "SESSION_SECRET"}
 
@@ -48,10 +56,7 @@ def _collection():
     return _mongo_client[os.environ.get("DB_NAME", "").strip() or "waifu_bot"]["bot_settings"]
 
 
-def _remote_load() -> dict:
-    # One read per request; a different instance's edits appear next request.
-    if has_request_context() and hasattr(g, "web_config"):
-        return g.web_config
+def _read_remote_values() -> dict:
     collection = _collection()
     doc = collection.find_one({"_id": "web_config"})
     if doc is None:
@@ -88,9 +93,59 @@ def _remote_load() -> dict:
             doc = collection.find_one({"_id": "web_config"}) or doc
     doc = doc or {}
     values = doc.get("values", {})
+    return values if isinstance(values, dict) else {}
+
+
+def _remote_cache_snapshot() -> tuple[dict | None, bool]:
+    with _remote_cache_lock:
+        if _remote_cache is None:
+            return None, False
+        values = deepcopy(_remote_cache)
+        fresh = time.monotonic() - _remote_cache_at < _REMOTE_CACHE_TTL_SECONDS
+    return values, fresh
+
+
+def _remote_cache_store(values: dict) -> None:
+    global _remote_cache, _remote_cache_at
+    with _remote_cache_lock:
+        _remote_cache = deepcopy(values)
+        _remote_cache_at = time.monotonic()
+
+
+def _request_config(values: dict) -> dict:
     if has_request_context():
         g.web_config = values
     return values
+
+
+def _remote_load() -> dict:
+    # Cache per worker, not only per request; saves are invalidated by reload().
+    if has_request_context() and hasattr(g, "web_config"):
+        return g.web_config
+    cached, fresh = _remote_cache_snapshot()
+    if fresh:
+        return _request_config(cached or {})
+
+    # Coalesce cold/expired-cache reads. Concurrent requests use stale data
+    # instead of opening additional MongoDB reads while one refresh is in flight.
+    if not _remote_fetch_lock.acquire(blocking=False):
+        return _request_config(cached if cached is not None else deepcopy(_local_load()))
+    try:
+        cached, fresh = _remote_cache_snapshot()
+        if fresh:
+            return _request_config(cached or {})
+        try:
+            values = _read_remote_values()
+        except PyMongoError as error:
+            logging.getLogger(__name__).warning(
+                "Shared Mongo config read failed; serving cached/local config: %s",
+                type(error).__name__,
+            )
+            values = cached if cached is not None else deepcopy(_local_load())
+        _remote_cache_store(values)
+        return _request_config(values)
+    finally:
+        _remote_fetch_lock.release()
 
 
 def _local_load() -> dict:
@@ -148,9 +203,12 @@ def save(data: dict) -> None:
 
 
 def reload() -> None:
-    """Force reload from disk."""
-    global _cache
+    """Invalidate local, shared, and request-scoped config caches."""
+    global _cache, _remote_cache, _remote_cache_at
     _cache = None
+    with _remote_cache_lock:
+        _remote_cache = None
+        _remote_cache_at = 0.0
     if has_request_context():
         g.pop("web_config", None)
 

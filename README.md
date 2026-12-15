@@ -41,6 +41,7 @@ MongoDB Atlas **Network Access** မှာ Vercel function က ချိတ်�
 ### Hosted deployment configuration storage (Vercel, Render, Railway)
 
 - `MONGO_URI` သတ်မှတ်ထားတဲ့ hosted deployments တွေမှာ owner title/subtitle/Event settings အပါအဝင် runtime configuration ကို MongoDB `bot_settings` collection ရဲ့ `web_config` document မှာ သိမ်းပါတယ်။ Logo၊ welcome images နဲ့ account data လည်း MongoDB မှာပဲ သိမ်းပါတယ်။ Database တူတဲ့ deployments တွေက settings ကို အတူသုံးပါတယ်။
+- Runtime configuration ကို worker တစ်ခုစီမှာ 15 စက္ကန့် cache လုပ်ထားလို့ request တိုင်း MongoDB ကို မဖတ်ပါ။ Read timeout ဖြစ်ရင် နောက်ဆုံးရရှိထားတဲ့ config (သို့) local config ကို ဆက်သုံးပြီး cache သက်တမ်းကုန်မှ ပြန်ဖတ်ပါမယ်။
 - Host environment variable က saved setting ထက် ဦးစားပေးပါတယ်။ Owner panel ကပြောင်းမယ့် `SITE_TITLE`, `SITE_SUBTITLE`, `MAINTENANCE_MODE` တွေကို Railway/Vercel/Render environment မှာ မသတ်မှတ်ပါနဲ့။ `MONGO_URI`, `DB_NAME`, `SESSION_SECRET` ကို host environment မှာသတ်မှတ်ပြီး redeploy လုပ်ပါ။
 - Legacy `data/config.json` ရှိပါက MongoDB `web_config` ထဲက မရှိသေးတဲ့ setting များကို ပထမဆုံးအကြိမ် shared MongoDB ထဲသို့ migrate လုပ်ပါမယ်။ Remote values ရှိပြီးသားဖြစ်ပါက ၎င်းတို့ကို မ overwrite လုပ်ပါ။ ထို့နောက် instance-local file သို့ ပြန်မကျပါ။
 - Cold start/redeploy က maintenance mode ကို မပြောင်းပါ။ MongoDB မရရင် local JSON ထဲ fallback မရေးပါ။
