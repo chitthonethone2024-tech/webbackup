@@ -1614,6 +1614,11 @@ def api_admin_settings():
         if len(block_id) > 128 or any(ord(char) < 32 for char in block_id):
             return jsonify(ok=False, error="Adsgram block ID must be at most 128 characters on one line."), 400
         to_save["ADSGRAM_BLOCK_ID"] = block_id
+    if "ADSGRAM_ENABLED" in data:
+        enabled = data["ADSGRAM_ENABLED"]
+        if not isinstance(enabled, bool):
+            return jsonify(ok=False, error="Adsgram enabled must be true or false."), 400
+        to_save["ADSGRAM_ENABLED"] = "1" if enabled else "0"
     for key, limit in (("SITE_TITLE", 40), ("SITE_SUBTITLE", 64)):
         if key not in data:
             continue

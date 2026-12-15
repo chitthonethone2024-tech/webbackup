@@ -131,5 +131,6 @@ def all_config() -> dict:
         "AD_BANNER_URL":   get("AD_BANNER_URL"),
         "AD_BANNER_LINK":  get("AD_BANNER_LINK"),
         "ADSGRAM_BLOCK_ID": adsgram_block_id,
+        "ADSGRAM_ENABLED": get("ADSGRAM_ENABLED", "1") != "0",
         "BRAND_ANIMATION": get("BRAND_ANIMATION", "random"),
     }

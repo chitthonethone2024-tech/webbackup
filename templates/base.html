@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   {% block page_styles %}{% endblock %}
   <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
-  {% if config.ADSGRAM_BLOCK_ID and request.endpoint != 'admin' %}
+  {% if config.ADSGRAM_ENABLED and config.ADSGRAM_BLOCK_ID and request.endpoint != 'admin' %}
   <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
   <script>
     window.WaifuAdsgram = {

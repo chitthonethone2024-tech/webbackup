@@ -48,6 +48,15 @@
   <p style="color:var(--text3);font-size:.85rem;margin-bottom:18px;">
     Adsgram dashboard က Block ID ကို ဒီနေရာမှာထည့်ပါ။ User data loading ပြီးတဲ့အခါ ad ပြပါမယ်။
   </p>
+  <div class="wheel-toggle-row" style="margin-bottom:16px;">
+    <div><strong id="adsgramToggleLabel">Adsgram Ads</strong><div class="text-muted">ပိတ်ထားလျှင် site တစ်ခုလုံးတွင် Adsgram ကြော်ငြာ မပေါ်တော့ပါ။</div></div>
+    <label class="wh-toggle-label">
+      <input type="checkbox" id="adsgramEnabledToggle" class="wh-toggle-cb" aria-labelledby="adsgramToggleLabel adsgramEnabledText" {% if config.ADSGRAM_ENABLED %}checked{% endif %}>
+      <span class="wh-toggle-track"></span>
+      <span class="wh-toggle-text" id="adsgramEnabledText">{{ 'ON' if config.ADSGRAM_ENABLED else 'OFF' }}</span>
+    </label>
+  </div>
+  <p id="adsgramEnabledMsg" role="status" style="margin:0 0 14px;font-size:.82rem;color:var(--text3);"></p>
   <div class="form-group" style="max-width:560px;">
     <label class="form-label" for="cfg-ADSGRAM_BLOCK_ID">Adsgram Block ID</label>
     <input class="form-input" id="cfg-ADSGRAM_BLOCK_ID" type="text"
@@ -749,6 +758,25 @@ document.getElementById('saveAdsgramBtn')?.addEventListener('click', async () =>
   } else {
     showToast('❌ ' + (res.error || 'Unable to save Adsgram block ID'), 'error');
   }
+});
+
+document.getElementById('adsgramEnabledToggle')?.addEventListener('change', async (event) => {
+  const toggle = event.target;
+  const enabled = toggle.checked;
+  const text = document.getElementById('adsgramEnabledText');
+  const msg = document.getElementById('adsgramEnabledMsg');
+  toggle.disabled = true;
+  msg.textContent = 'Saving…';
+  const res = await apiPost('/api/admin/settings', { ADSGRAM_ENABLED: enabled });
+  if (res.ok) {
+    text.textContent = enabled ? 'ON' : 'OFF';
+    msg.textContent = enabled ? 'Adsgram ကြော်ငြာများ ဖွင့်ထားပါသည်။' : 'Adsgram ကြော်ငြာများ ပိတ်ထားပါသည်။';
+  } else {
+    toggle.checked = !enabled;
+    text.textContent = toggle.checked ? 'ON' : 'OFF';
+    msg.textContent = res.error || 'Unable to save Adsgram setting';
+  }
+  toggle.disabled = false;
 });
 
 /* ── Mini app branding ── */

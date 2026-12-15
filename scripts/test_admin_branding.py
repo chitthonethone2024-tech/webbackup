@@ -23,7 +23,7 @@ class BrandingTests(unittest.TestCase):
                               ('db._db', None), ('app.is_configured', lambda: True),
                               ('app._owner_id', lambda: 42)]:
             p = patch(target, value); p.start(); self.addCleanup(p.stop)
-        env = patch.dict('os.environ', {'SITE_TITLE':'', 'SITE_SUBTITLE':'', 'MONGO_URI':'', 'MAINTENANCE_MODE':'0'})
+        env = patch.dict('os.environ', {'SITE_TITLE':'', 'SITE_SUBTITLE':'', 'MONGO_URI':'', 'MAINTENANCE_MODE':'0', 'ADSGRAM_ENABLED':''})
         env.start(); self.addCleanup(env.stop)
         self.client = web.app.test_client()
         self.identify(42)
@@ -139,6 +139,26 @@ class BrandingTests(unittest.TestCase):
             response = self.client.get('/admin')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Mini App Branding', response.data)
+
+    def test_adsgram_admin_toggle_disables_and_reenables_all_ads(self):
+        enabled_page = self.client.get('/')
+        self.assertIn(b'https://sad.adsgram.ai/js/sad.min.js', enabled_page.data)
+        self.assertIn(b'id="adsgramEnabledToggle"', self.client.get('/admin').data)
+
+        response = self.save(ADSGRAM_ENABLED=False)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(config_store.get('ADSGRAM_ENABLED'), '0')
+        disabled_page = self.client.get('/')
+        self.assertNotIn(b'https://sad.adsgram.ai/js/sad.min.js', disabled_page.data)
+
+        response = self.save(ADSGRAM_ENABLED=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'https://sad.adsgram.ai/js/sad.min.js', self.client.get('/').data)
+
+    def test_adsgram_admin_toggle_requires_boolean(self):
+        response = self.save(ADSGRAM_ENABLED='false')
+        self.assertEqual(response.status_code, 400)
+        self.assertNotEqual(config_store.get('ADSGRAM_ENABLED'), '0')
 
 
 if __name__ == '__main__':
