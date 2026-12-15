@@ -26,6 +26,7 @@ _remote_cache_lock = Lock()
 _remote_fetch_lock = Lock()
 _BOOTSTRAP_KEYS = {"MONGO_URI", "DB_NAME", "SESSION_SECRET"}
 _REMOTE_ENV_ONLY_KEYS = {"MONGO_URI", "SESSION_SECRET"}
+_REMOTE_OVERRIDES_ENV_KEYS = {"EVENT_CONFIG"}
 
 
 def is_serverless() -> bool:
@@ -166,15 +167,21 @@ def _load() -> dict:
 
 
 def get(key: str, default: str = "") -> str:
-    """Environment values override the deployment's persistent store."""
+    """Prefer env values except where a saved shared Event config exists."""
     val = os.environ.get(key, "").strip()
-    if val:
+    if val and not (key in _REMOTE_OVERRIDES_ENV_KEYS and _uses_remote_store()):
         return val
     if is_serverless() and key in _BOOTSTRAP_KEYS:
         return default
     if _uses_remote_store() and key in _REMOTE_ENV_ONLY_KEYS:
         return default
-    return str(_load().get(key, default)).strip()
+    stored = _load().get(key)
+    if key in _REMOTE_OVERRIDES_ENV_KEYS and _uses_remote_store():
+        if stored is not None:
+            return str(stored).strip()
+        if val:
+            return val
+    return str(default if stored is None else stored).strip()
 
 
 def get_int(key: str, default: int = 0) -> int:

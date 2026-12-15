@@ -42,6 +42,29 @@ class MongoTimeoutTests(unittest.TestCase):
                     self.assertEqual(config_store.get("EVENT_CONFIG"), "cached-event")
         self.assertEqual(collection.find_one.call_count, 1)
 
+    def test_saved_event_config_wins_over_environment_default(self):
+        values = {}
+        collection = Mock()
+        collection.find_one.side_effect = lambda _query: {"values": dict(values)} if values else None
+
+        def update_one(_query, update, upsert=False):
+            assert upsert
+            for path, value in update.get("$set", {}).items():
+                values[path.removeprefix("values.")] = value
+
+        collection.update_one.side_effect = update_one
+        with patch.dict(os.environ, {
+            "VERCEL": "", "MONGO_URI": "mongodb://synthetic.invalid",
+            "EVENT_CONFIG": '{"enabled":false,"title":"Old env event"}',
+        }), patch.object(config_store, "_collection", return_value=collection), \
+             patch.object(config_store, "_local_load", return_value={}), \
+             patch.object(web, "_cfg", config_store.get):
+            config_store.save({"EVENT_CONFIG": '{"enabled":true,"title":"Saved event"}'})
+            with web.app.test_request_context("/"):
+                self.assertEqual(web._event_config()["title"], "Saved event")
+            self.assertEqual(values["EVENT_CONFIG"], '{"enabled":true,"title":"Saved event"}')
+        self.assertEqual(collection.find_one.call_count, 1)
+
     def test_expired_cache_serves_last_known_config_if_mongo_times_out(self):
         collection = Mock()
         collection.find_one.side_effect = [
