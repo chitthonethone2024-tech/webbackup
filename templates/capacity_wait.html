@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090a12">
+  <title>Guess App Is Busy</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; min-height: 100%; margin: 0; }
+    body { min-height: 100dvh; overflow: hidden; background: #090a12; color: #f5f5fb; }
+    .backdrop { position: fixed; inset: -24px; background: radial-gradient(ellipse at 20% 18%, rgba(73, 93, 180, .45), transparent 40%), radial-gradient(ellipse at 82% 82%, rgba(144, 56, 158, .34), transparent 42%), linear-gradient(145deg, #121522, #080910); filter: blur(16px); transform: scale(1.04); }
+    .busy-screen { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom)); background: rgba(7, 8, 14, .72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); text-align: center; user-select: none; touch-action: manipulation; }
+    .card { width: min(100%, 430px); padding: 34px 24px 30px; border: 1px solid rgba(194, 197, 225, .19); border-radius: 28px; background: linear-gradient(150deg, rgba(29, 32, 48, .94), rgba(17, 18, 29, .96)); box-shadow: 0 30px 100px rgba(0, 0, 0, .5), 0 0 60px rgba(102, 109, 191, .12); }
+    .mark { display: grid; place-items: center; width: 74px; height: 74px; margin: 0 auto 22px; border: 1px solid rgba(188, 191, 231, .2); border-radius: 24px; background: rgba(121, 126, 181, .1); color: #d9d9fb; font-size: 34px; }
+    .spinner { width: 22px; height: 22px; margin: 0 auto 22px; border: 2px solid rgba(229, 229, 244, .2); border-top-color: #e6d6ff; border-right-color: #9fa9ff; border-radius: 50%; animation: spin 1s linear infinite; }
+    h1 { margin: 0; font-size: clamp(1.65rem, 7vw, 2.2rem); line-height: 1.2; letter-spacing: -.04em; }
+    p { margin: 15px 0 0; color: #bfc0d0; font-size: 1rem; line-height: 1.65; }
+    .queue { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; margin-top: 24px; padding: 9px 15px; border: 1px solid rgba(186, 189, 226, .17); border-radius: 999px; background: rgba(230, 231, 255, .06); color: #e5e5f3; font-size: .9rem; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #a9afff; box-shadow: 0 0 12px #959eff; animation: pulse 1.4s ease-in-out infinite; }
+    .fine-print { margin-top: 18px; color: #85879d; font-size: .78rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse { 50% { opacity: .32; transform: scale(.8); } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+  </style>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+  <main class="busy-screen" aria-modal="true" role="dialog" aria-labelledby="busy-title" aria-describedby="busy-message">
+    <section class="card">
+      <div class="mark" aria-hidden="true">✦</div>
+      <div class="spinner" aria-hidden="true"></div>
+      <h1 id="busy-title">Guess App Is Busy</h1>
+      <p id="busy-message">All five player spots are in use right now. You’re safely in line and will be let in automatically as soon as a spot opens.</p>
+      <div class="queue" id="queue-status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span>Checking your place in line…</span></div>
+      <p class="fine-print" id="connection-status">Please keep this screen open.</p>
+    </section>
+  </main>
+  <script>
+    (() => {
+      const queue = document.getElementById('queue-status');
+      const connection = document.getElementById('connection-status');
+      let checking = false;
+      const check = async () => {
+        if (checking) return;
+        checking = true;
+        try {
+          const response = await fetch('/capacity-status', {
+            cache: 'no-store', credentials: 'same-origin', headers: { 'Accept': 'application/json' }
+          });
+          const state = await response.json();
+          if (state.admitted) {
+            location.replace('/');
+            return;
+          }
+          if (state.unavailable || !response.ok) {
+            queue.innerHTML = '<span class="dot" aria-hidden="true"></span><span>Waiting for a secure connection…</span>';
+            connection.textContent = 'We’ll keep trying automatically.';
+          } else {
+            const place = Number(state.position || 0);
+            const ahead = Math.max(0, place - 1);
+            queue.innerHTML = '<span class="dot" aria-hidden="true"></span><span>' +
+              (place ? ('You’re #' + place + ' in line' + (ahead ? ' · ' + ahead + ' ahead' : '')) : 'Waiting for an available spot') +
+              '</span>';
+            connection.textContent = Math.min(5, Number(state.active || 0)) + ' of 5 player spots are occupied. Keep this screen open.';
+          }
+        } catch (_) {
+          connection.textContent = 'Connection interrupted. We’ll keep trying automatically.';
+        } finally {
+          checking = false;
+        }
+      };
+      check();
+      setInterval(check, 2000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    })();
+  </script>
+</body>
+</html>

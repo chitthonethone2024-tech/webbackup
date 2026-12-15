@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "partials/mini_icon.html" import icon %}
+{% block title %}Waifu — Your universe{% endblock %}
+{% block body_class %}mini-home{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/mini-home.css') }}">{% endblock %}
+{% block navigation %}
+<header class="mini-topbar">
+  <a class="mini-wordmark" href="{{ url_for('index') }}" aria-label="{{ config.SITE_TITLE }} home">
+    {% if site_logo_url %}<img class="mini-brand-logo" src="{{ site_logo_url }}" alt="" width="38" height="38" decoding="async">{% else %}{{ icon('star') }}{% endif %}
+    <span class="mini-brand-copy"><span class="mini-brand-title">{{ config.SITE_TITLE }}</span>{% if config.SITE_SUBTITLE %}<small>{{ config.SITE_SUBTITLE }}</small>{% endif %}</span>
+  </a>
+  <button class="mini-menu-button" id="navToggle" type="button" aria-label="Open main menu" aria-expanded="false" aria-controls="mobileMenu">{{ icon('dots') }}</button>
+</header>
+{% endblock %}
+{% block content %}
+<div class="mini-dashboard">
+  <section class="mini-profile" aria-label="Your profile">
+    <div class="mini-identity">
+      <div class="mini-avatar">
+        {% if user %}
+          <span>{{ (user.first_name[:1] or 'U')|upper }}</span>
+          {% if user.photo_url %}<img src="{{ user.photo_url }}" alt="" width="64" height="64" decoding="async" onerror="this.remove()">{% endif %}
+        {% else %}<img src="{{ url_for('static', filename='img/waifu-avatar.webp') }}" alt="" width="64" height="64">{% endif %}
+        <span class="mini-avatar-spark">✦</span>
+      </div>
+      <div class="mini-profile-name"><span class="mini-overline">{{ 'WELCOME BACK' if user else 'WELCOME, COLLECTOR' }}</span><h1><span id="miniDisplayName">{{ user.first_name if user else 'Your story' }}</span><span class="mini-name-star" aria-hidden="true">✧</span></h1><p>{{ '@' ~ user.username if user and user.username else ('Waifu collector' if user else 'begins here.') }}</p></div>
+    </div>
+  </section>
+  <section class="mini-welcome" aria-label="Welcome to your waifu universe">
+    <div class="mini-banner-track" id="miniBannerTrack">
+      {% set slides = welcome_slides or [url_for('static', filename='img/waifu-welcome.webp')] %}
+      {% for slide in slides %}
+      <div class="mini-banner" role="group" aria-label="Welcome highlight {{ loop.index }}">
+        <img src="{{ slide }}" alt="" width="1080" height="383" loading="{{ 'eager' if loop.first else 'lazy' }}" fetchpriority="{{ 'high' if loop.first else 'auto' }}" decoding="async" onerror="this.onerror=null;this.src='{{ url_for('static', filename='img/waifu-welcome.webp') }}'">
+        <span class="mini-banner-tag">{{ icon('star') }} A WORLD OF FAVORITES</span>
+        <span class="mini-banner-caption"><span><small>WELCOME HOME</small></span></span>
+      </div>
+      {% endfor %}
+    </div>
+    {% if slides|length > 1 %}<div class="mini-banner-dots" aria-hidden="true">{% for slide in slides %}<span data-slide="{{ loop.index0 }}" data-active="{{ 'true' if loop.first else 'false' }}"></span>{% endfor %}</div>{% endif %}
+  </section>
+
+  <div class="mini-section-label"><span>MAKE IT YOURS</span><span class="mini-section-star" aria-hidden="true">✧</span></div>
+  <nav class="mini-extras" aria-label="More activities">
+    <a href="{{ url_for('pvp') }}">{{ icon('pvp') }}<span>Guess PvP</span>{{ icon('arrow') }}</a>
+    {% if clean_show %}<a href="{{ url_for('clean_page') }}">{{ icon('star') }}<span>Clean</span>{{ icon('arrow') }}</a>{% endif %}
+    {% if rocket_show %}<a href="{{ url_for('rocket') }}">{{ icon('rocket') }}<span>Rocket</span>{{ icon('arrow') }}</a>{% endif %}
+    {% if card_update_show %}<a href="{{ url_for('card_update_page') }}">{{ icon('star') }}<span>Update</span>{{ icon('arrow') }}</a>{% endif %}
+    {% if wheel_show %}<button id="openWheelBtn" type="button">{{ icon('wheel') }}<span>Wheel</span>{{ icon('arrow') }}</button>{% endif %}
+    {% if event %}<a class="mini-event-link{% if not event_active %} is-closed{% endif %}" href="{{ url_for('event_page') }}" aria-label="Open Event draw"><span class="mini-event-badge">EVENT</span><span>Event</span>{{ icon('arrow') }}</a>{% endif %}
+  </nav>
+  {% if wheel_show %}{% include 'partials/wheel_modal.html' %}{% endif %}
+
+  <p class="mini-owner">Guess Bot Owner - <a href="https://t.me/osamu1123" target="_blank" rel="noopener noreferrer">@osamu1123</a></p>
+  {% if not user %}
+  <section class="mini-login" id="login" aria-label="Telegram sign-in">
+    <p id="auth-status" role="status">{% if request.args.get('error') %}Your login link expired. Open a fresh link from the bot.{% endif %}</p>
+    {% if bot_username %}<div class="mini-login-actions"><script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="{{ bot_username }}" data-size="large" data-auth-url="{{ url_for('telegram_auth', _external=True) }}" data-request-access="write"></script><a href="https://t.me/{{ bot_username }}" target="_blank" rel="noopener noreferrer">Open bot ↗</a></div>{% endif %}
+  </section>
+  {% endif %}
+</div>
+<nav class="mini-dock" aria-label="Bottom navigation" style="grid-template-columns:repeat({{ 2 + (1 if clean_show else 0) + (1 if rocket_show else 0) + (1 if card_update_show else 0) }}, minmax(0, 1fr));">
+  <a href="{{ url_for('index') }}" aria-current="page">{{ icon('home') }}<span>Home</span></a>
+  <a href="{{ url_for('pvp') }}">{{ icon('pvp') }}<span>PvP</span></a>
+  {% if clean_show %}<a href="{{ url_for('clean_page') }}">{{ icon('star') }}<span>Clean</span></a>{% endif %}
+  {% if rocket_show %}<a href="{{ url_for('rocket') }}">{{ icon('rocket') }}<span>Rocket</span></a>{% endif %}
+  {% if card_update_show %}<a href="{{ url_for('card_update_page') }}">{{ icon('star') }}<span>Update</span></a>{% endif %}
+</nav>
+{% endblock %}
+{% block scripts %}{% if wheel_show %}<script src="{{ url_for('static', filename='js/wheel.js') }}"></script>{% endif %}<script src="{{ url_for('static', filename='js/mini-home.js') }}"></script>{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "partials/mini_icon.html" import icon %}
+{% block title %}Guess PvP — Waifu{% endblock %}
+{% block body_class %}pvp-page{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/pvp.css', v='pvp-spin-fix-20261125') }}">{% endblock %}
+{% block navigation %}
+<header class="pvp-topbar">
+  <a class="pvp-back" href="{{ url_for('index') }}" aria-label="Back to Home">{{ icon('arrow') }}<span>Home</span></a>
+  <a class="pvp-wordmark" href="{{ url_for('pvp') }}" aria-current="page"><span class="pvp-mark" aria-hidden="true">G</span><span>GUESS <b>PvP</b></span></a>
+  <button class="mini-menu-button pvp-menu-button" id="navToggle" type="button" aria-label="Open main menu" aria-expanded="false" aria-controls="mobileMenu">{{ icon('dots') }}</button>
+</header>
+{% endblock %}
+{% block content %}
+<div class="pvp-shell" id="pvpApp" data-user-id="{{ user.id if user else '' }}">
+  <section class="pvp-profile" aria-label="Player profile">
+    <div class="pvp-identity">
+      <div class="pvp-avatar" aria-hidden="true">{{ (user.first_name[:1] or 'P')|upper if user else 'P' }}</div>
+      <div class="pvp-profile-copy"><span class="pvp-eyebrow">PLAYER PROFILE</span><strong>{{ user.first_name if user else 'Player' }}</strong><small>{{ '@' ~ user.username if user and user.username else 'Guess Bot player' }}</small></div>
+    </div>
+    <div class="pvp-balance" aria-label="Shared bot wallet balance"><span class="pvp-balance-icon" aria-hidden="true">$</span><span><small>SHARED BOT WALLET</small><strong id="pvpBalance" aria-live="polite">—</strong></span></div>
+  </section>
+
+  <section class="pvp-round-card" aria-labelledby="roundHeading">
+    <div class="pvp-round-heading"><div><span class="pvp-eyebrow">LIVE ROUND</span><h1 id="roundHeading">Guess PvP</h1></div><span class="pvp-live"><i aria-hidden="true"></i><span id="connectionText">CONNECTING</span></span></div>
+    <div class="pvp-wheel-wrap">
+      <div class="pvp-wheel" id="pvpWheel" role="img" aria-label="Roulette waiting for server player entries">
+        <div class="pvp-wheel-face" id="pvpWheelFace" aria-hidden="true"></div>
+        <div class="pvp-wheel-orbit" aria-hidden="true"></div>
+        <div class="pvp-wheel-center"><span class="pvp-center-label" id="pvpCenterLabel">ROUND POT</span><strong id="pvpPot">—</strong><span class="pvp-center-rule" aria-hidden="true"></span><span class="pvp-center-count" id="pvpWheelCount">Waiting for players</span></div>
+      </div>
+      <span class="pvp-wheel-pin" aria-hidden="true">▼</span>
+    </div>
+    <div class="pvp-round-status" aria-live="polite" aria-atomic="true"><span class="pvp-status-dot" aria-hidden="true"></span><span id="pvpPhase">Connecting to the round…</span><strong id="pvpCountdown">—</strong></div>
+    <div class="pvp-round-stats"><div><span>IN THE POT</span><strong id="pvpPotStat">—</strong></div><div><span>PLAYERS</span><strong id="pvpPlayerCount">—</strong></div><div><span>YOUR ODDS</span><strong id="pvpOdds">—</strong></div></div>
+  </section>
+
+  <section class="pvp-bet-card" aria-labelledby="betHeading">
+    <div class="pvp-section-heading"><div><span class="pvp-eyebrow">TAKE YOUR CHANCE</span><h2 id="betHeading">Place your bet</h2></div><span class="pvp-no-fee">NO FEE</span></div>
+    <form id="pvpBetForm" novalidate>
+      <label class="pvp-amount-label" for="pvpAmount">Bet amount <span>USD</span></label>
+      <div class="pvp-input-wrap"><span aria-hidden="true">$</span><input id="pvpAmount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" autocomplete="off" aria-describedby="pvpBetHint pvpMessage" disabled><span class="pvp-input-currency">USD</span></div>
+      <p class="pvp-bet-hint" id="pvpBetHint">Minimum $0.01 · uses the same bot wallet as Rocket.</p>
+      <button class="pvp-bet-button" id="pvpBetButton" type="submit" disabled><span id="pvpBetButtonText">Loading round…</span><span aria-hidden="true">↗</span></button>
+      <div class="pvp-message" id="pvpMessage" role="status" aria-live="polite"></div>
+      <button class="pvp-retry" id="pvpRetryBet" type="button" hidden>Retry same bet</button>
+    </form>
+  </section>
+
+  <section class="pvp-players-card" aria-labelledby="playersHeading">
+    <div class="pvp-section-heading"><div><span class="pvp-eyebrow">ROUND ROSTER</span><h2 id="playersHeading">Players in the pot</h2></div><span class="pvp-count-pill" id="pvpRosterCount">0</span></div>
+    <div class="pvp-player-list" id="pvpPlayers" aria-live="polite"><div class="pvp-empty"><span aria-hidden="true">◌</span><strong>Loading round entries…</strong><small>Player data is supplied by the game server.</small></div></div>
+  </section>
+
+  <details class="pvp-fairness">
+    <summary><span class="pvp-fairness-symbol" aria-hidden="true">⌁</span><span><strong>Round rules &amp; server data</strong><small>Timing, shared wallet and commitment</small></span><span class="pvp-summary-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="pvp-fairness-content">
+      <p>The winner receives the full pot; no fee is deducted. Bets use the same shared bot wallet as Rocket.</p>
+      <ul><li>Minimum bet: $0.01.</li><li>With one player, the round waits up to 60 minutes, then the bet is refunded.</li><li>With two or more players, a 60-second countdown begins.</li><li>A bet in the final 15 seconds extends the countdown to 15 seconds.</li><li>Timeouts are finalized on the next game request, so a refund may be delayed while nobody is using the game.</li></ul>
+      <div class="pvp-commitment"><span>SERVER COMMITMENT</span><code id="pvpCommitment">Not available yet</code></div>
+      <div class="pvp-verify-note" id="pvpVerifyNote">If supplied, server commitment details are shown here; this screen does not independently verify outcomes.</div>
+    </div>
+  </details>
+
+  <div class="pvp-lower-grid">
+    <section class="pvp-small-card" aria-labelledby="historyHeading"><div class="pvp-section-heading"><div><span class="pvp-eyebrow">RECENT RESULTS</span><h2 id="historyHeading">History</h2></div></div><div class="pvp-history-list" id="pvpHistory"><div class="pvp-small-empty">Loading history…</div></div></section>
+    <section class="pvp-small-card" aria-labelledby="leadersHeading"><div class="pvp-section-heading"><div><span class="pvp-eyebrow">TOP PLAYERS</span><h2 id="leadersHeading">Leaders</h2></div></div><div class="pvp-leaders-list" id="pvpLeaders"><div class="pvp-small-empty">Loading leaderboard…</div></div></section>
+  </div>
+  <div class="pvp-network-state" id="pvpNetworkState" role="status" aria-live="polite"><span id="pvpNetworkText">Connecting to Guess PvP…</span><button id="pvpRefresh" type="button">Refresh</button></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/pvp.js', v='pvp-spin-fix-20261125') }}" defer></script>{% endblock %}

@@ -1,0 +1,14 @@
+{% macro icon(name, class_name='') -%}
+<svg class="mini-icon {{ class_name }}" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+{% if name == 'home' %}<path d="m3 10 9-7 9 7v10H3V10Z"/><path d="M9 20v-7h6v7"/>
+{% elif name == 'star' %}<path d="m12 2 2.8 6.7L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-3.3L12 2Z"/>
+{% elif name == 'coin' %}<path d="m12 2 8.5 5v10L12 22l-8.5-5V7L12 2Z"/><path d="m3.5 7 8.5 5 8.5-5M12 2v20m-8.5-5L12 12l8.5 5"/>
+{% elif name == 'arrow' %}<path d="M5 12h14m-5-5 5 5-5 5"/>
+{% elif name == 'telegram' %}<path d="m3 10 18-7-5 18-5-6-4 3v-6l10-6-8 8-6-4Z"/>
+{% elif name == 'dots' %}<circle cx="12" cy="5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="19" r="1" fill="currentColor"/>
+{% elif name == 'wheel' %}<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7m0 4v7M3 12h7m4 0h7M6 6l5 5m2 2 5 5M6 18l5-5m2-2 5-5"/>
+{% elif name == 'rocket' %}<path d="M8 16c-5-8 5-14 13-13 1 8-5 18-13 13Zm0 0-4 4m2-9-4 1v5h5m6 1v4h5l1-4"/><circle cx="15" cy="9" r="2"/>
+{% elif name == 'pvp' %}<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/><circle cx="12" cy="12" r="2.3" fill="currentColor"/>
+{% endif %}
+</svg>
+{%- endmacro %}

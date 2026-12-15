@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Waifu Market{% endblock %}</title>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#10101c">
+  <meta name="description" content="Discover anime characters, grow your collection, and trade with the Waifu Market community.">
+  <meta name="tg-logged-in" content="{{ '1' if user else '0' }}">
+  <script>document.documentElement.classList.add('booting');</script>
+  <style>html.booting body>:not(#appLoader):not(script):not(noscript){visibility:hidden}#appLoader{position:fixed;inset:0;z-index:99999;background:#100e1c;color:#f5edff;display:grid;place-content:center;justify-items:center;gap:18px;font:16px system-ui}.boot-flower{font-size:48px;animation:flower-spin 1.4s linear infinite}@keyframes flower-spin{to{transform:rotate(360deg)}}#appLoader[hidden]{display:none}</style>
+  <noscript><style>html.booting body>*{visibility:visible!important}#appLoader{display:none}</style></noscript>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block page_styles %}{% endblock %}
+  <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
+  {% if config.ADSGRAM_BLOCK_ID and request.endpoint != 'admin' %}
+  <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
+  <script>
+    window.WaifuAdsgram = {
+      blockId: {{ config.ADSGRAM_BLOCK_ID|tojson }},
+      shown: false,
+      sessionKey: 'waifu-adsgram-shown:v1',
+      show() {
+        if (this.shown || !window.Adsgram?.init) return;
+        try {
+          if (sessionStorage.getItem(this.sessionKey) === '1') return;
+          // Mark before opening: this is intentionally one attempt per app
+          // session, even if Adsgram has no fill or the user dismisses it.
+          sessionStorage.setItem(this.sessionKey, '1');
+        } catch (_) {}
+        this.shown = true;
+        try {
+          window.Adsgram.init({ blockId: this.blockId }).show().catch((result) => {
+            console.warn('Adsgram show failed', result);
+          });
+        } catch (_) {}
+      }
+    };
+  </script>
+  {% endif %}
+  <script>
+    try {
+      const theme = localStorage.getItem('waifu-theme');
+      document.documentElement.dataset.theme = ['dark', 'light', 'blue'].includes(theme) ? theme : 'dark';
+      document.documentElement.dataset.appSize = localStorage.getItem('waifu-app-size') === 'large' ? 'large' : 'small';
+    } catch (_) { document.documentElement.dataset.appSize = 'small'; }
+  </script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+
+<div id="appLoader" role="status" aria-live="polite"><span class="boot-flower" aria-hidden="true">🌸</span><span id="bootMessage">Loading Guess Data</span><button id="bootRetry" type="button" hidden onclick="location.reload()">Try again</button></div>
+<script>
+window.AppBoot={
+  finish(){document.documentElement.classList.remove('booting');document.getElementById('appLoader')?.setAttribute('hidden','');setTimeout(() => window.WaifuAdsgram?.show(), 150);},
+  fail(message){document.getElementById('bootMessage').textContent=message;document.getElementById('bootRetry').hidden=false;},
+  ban(){document.documentElement.classList.remove('booting');document.body.replaceChildren(document.createTextNode('User Is Banned'));document.body.style.cssText='margin:0;min-height:100dvh;display:grid;place-items:center;background:#100e1c;color:#f4eafa;font:600 24px system-ui';}
+};
+</script>
+<a class="skip-link" href="#main-content">Skip to content</a>
+
+<!-- Navbar -->
+{% block navigation %}
+<nav class="navbar">
+  <a href="{{ url_for('index') }}" class="nav-brand">
+    {% if site_logo_url %}
+      <img src="{{ site_logo_url }}" alt="logo" class="brand-logo" decoding="async" fetchpriority="high">
+    {% else %}
+      <span class="brand-icon">🌸</span>
+    {% endif %}
+    <span class="brand-name" id="brandName">Waifu Market</span>
+  </a>
+  <span class="bot-status-dot" id="botStatusDot" title="Bot: checking..."></span>
+  <button class="nav-toggle" id="navToggle" type="button"
+          aria-label="Open main menu" aria-expanded="false" aria-controls="mobileMenu">
+    <span class="nav-toggle-line"></span>
+    <span class="nav-toggle-line"></span>
+    <span class="nav-toggle-line"></span>
+  </button>
+</nav>
+{% endblock %}
+
+<!-- Main menu (opened with the hamburger button) -->
+<div class="mobile-menu" id="mobileMenu" aria-hidden="true" inert>
+  <div class="mobile-menu-inner">
+    <div class="mobile-menu-label">Explore your world</div>
+    <a href="{{ url_for('index') }}" class="mobile-link {% if request.endpoint == 'index' %}active{% endif %}"><span class="mobile-link-icon">⌂</span><span>Home</span><span class="mobile-link-arrow">›</span></a>
+    <section class="display-settings" aria-label="Display settings">
+      <div class="display-setting" role="group" aria-labelledby="appSizeLabel">
+        <span class="display-setting-label" id="appSizeLabel">Mini App Size</span>
+        <div class="display-choices">
+          <button type="button" class="size-choice" data-app-size="small" aria-pressed="false">↙ Small</button>
+          <button type="button" class="size-choice" data-app-size="large" aria-pressed="false">↗ Large</button>
+        </div>
+      </div>
+      {% block display_settings_extra %}{% endblock %}
+      <div class="display-setting" id="themeSwitcher" role="group" aria-labelledby="themeLabel">
+        <span class="display-setting-label" id="themeLabel">Theme</span>
+        <div class="display-choices">
+          <button type="button" class="theme-choice" data-theme="dark" aria-pressed="false">◐ Dark</button>
+          <button type="button" class="theme-choice" data-theme="light" aria-pressed="false">☀ Light</button>
+          <button type="button" class="theme-choice" data-theme="blue" aria-pressed="false">◈ Blue</button>
+        </div>
+      </div>
+      <p class="display-status" id="displayStatus" role="status"></p>
+    </section>
+    {% if rocket_show %}
+    <a href="{{ url_for('rocket') }}" class="mobile-link {% if request.endpoint == 'rocket' %}active{% endif %}">
+      <span class="mobile-link-icon">🚀</span><span>Rocket</span><span class="mobile-link-arrow">›</span>
+    </a>
+    {% endif %}
+  {% if user %}
+    {% if is_owner is defined and is_owner %}
+    <a href="{{ url_for('admin') }}" class="mobile-link {% if request.endpoint == 'admin' %}active{% endif %}">
+      <span class="mobile-link-icon">⚙️</span><span>Admin</span><span class="mobile-link-arrow">›</span>
+    </a>
+    {% endif %}
+  {% else %}
+    <a href="{{ url_for('index') }}#login" class="mobile-link">
+      <span class="mobile-link-icon">🔑</span><span>Login</span><span class="mobile-link-arrow">›</span>
+    </a>
+  {% endif %}
+  </div>
+</div>
+
+
+<!-- Flash/toast container -->
+<div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+<main class="main-content" id="main-content" tabindex="-1">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <p>🌸 Waifu Guess Market • Powered By @osamu1123</p>
+</footer>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/preferences.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

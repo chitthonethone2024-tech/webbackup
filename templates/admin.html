@@ -1,0 +1,1105 @@
+{% extends "base.html" %}
+{% block title %}Admin — Waifu Market{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <a href="{{ url_for('index') }}" class="btn btn-ghost btn-sm" style="position:absolute;right:0;top:-10px;z-index:2;">‹ Back</a>
+  <h1 class="page-title">⚙️ Admin Panel</h1>
+  <p class="page-subtitle">Owner controls — organized by category</p>
+</div>
+
+<nav class="admin-tabs" aria-label="Admin sections" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px;padding:8px;border:1px solid var(--border);border-radius:16px;background:var(--bg2);position:sticky;top:8px;z-index:5;backdrop-filter:blur(12px);">
+  <button class="admin-tab is-active" data-admin-tab="overview" type="button">📊 Overview</button>
+  <button class="admin-tab" data-admin-tab="appearance" type="button">🎨 Appearance</button>
+  <button class="admin-tab" data-admin-tab="market" type="button">🏪 Market</button>
+  <button class="admin-tab" data-admin-tab="games" type="button">🎮 Games & Rewards</button>
+  <button class="admin-tab" data-admin-tab="events" type="button">🎴 Events</button>
+  <button class="admin-tab" data-admin-tab="adsgram" type="button">📺 Adsgram</button>
+  <button class="admin-tab" data-admin-tab="system" type="button">🔧 System</button>
+</nav>
+
+<style>
+  .admin-tab { border:1px solid transparent; border-radius:11px; padding:10px 13px; color:var(--text2); background:transparent; cursor:pointer; font:inherit; font-size:.84rem; font-weight:700; transition:.18s ease; }
+  .admin-tab:hover { color:var(--text); background:var(--card-hover); }
+  .admin-tab.is-active { color:#fff; border-color:rgba(120,160,255,.55); background:linear-gradient(135deg,#475bea,#9d4edd); box-shadow:0 6px 18px rgba(90,80,220,.25); }
+  .admin-section-hidden { display:none !important; }
+  .event-cards-heading { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-top:14px; }
+  .event-cards-rows { display:grid; gap:8px; margin:8px 0; }
+  .event-rarity-rows { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0; }
+  .event-rarity-row { display:grid; grid-template-columns:1fr 110px auto; gap:8px; align-items:center; padding:8px; border:1px solid var(--border); border-radius:10px; background:var(--bg2); font-size:.84rem; }
+  .event-money-rows .event-rarity-row { grid-template-columns:minmax(0,1fr) 100px 100px auto; }
+  .event-pool-row { display:grid; grid-template-columns:minmax(0,1fr) 130px 115px auto; gap:8px; align-items:center; padding:8px; border:1px solid var(--border); border-radius:10px; background:var(--bg2); }
+  @media (max-width:700px) { .event-rarity-rows { grid-template-columns:1fr; } .event-money-rows .event-rarity-row { grid-template-columns:minmax(64px,1fr) minmax(76px,90px) minmax(76px,90px) auto; gap:6px; padding:7px; font-size:.78rem; } .event-pool-row { grid-template-columns:1fr 1fr; } .event-card-remove { grid-column:2; grid-row:2; justify-self:end; } }
+  .event-asset-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0; }
+  @media (max-width:700px) { .event-asset-grid { grid-template-columns:1fr; } }
+  @media (max-width:560px) { .admin-tabs { top:4px !important; } .admin-tab { flex:1 1 42%; padding:9px 7px; font-size:.76rem; } }
+</style>
+
+<section class="section">
+  <h2 class="section-title">Web Ban / Unban</h2>
+  <label class="form-label" for="banUserId">Telegram user ID</label>
+  <input id="banUserId" class="form-input" inputmode="numeric" placeholder="User ID">
+  <div class="modal-actions"><button class="btn btn-danger" type="button" data-web-ban="true">Ban</button><button class="btn btn-success" type="button" data-web-ban="false">Unban</button></div>
+  <p id="webBanStatus" role="status"></p>
+</section>
+
+<section class="section">
+  <h2 class="section-title">📺 Adsgram Ads</h2>
+  <p style="color:var(--text3);font-size:.85rem;margin-bottom:18px;">
+    Adsgram dashboard က Block ID ကို ဒီနေရာမှာထည့်ပါ။ User data loading ပြီးတဲ့အခါ ad ပြပါမယ်။
+  </p>
+  <div class="form-group" style="max-width:560px;">
+    <label class="form-label" for="cfg-ADSGRAM_BLOCK_ID">Adsgram Block ID</label>
+    <input class="form-input" id="cfg-ADSGRAM_BLOCK_ID" type="text"
+           placeholder="Adsgram block ID" value="{{ config.ADSGRAM_BLOCK_ID }}" maxlength="128" autocomplete="off">
+  </div>
+  <button class="btn btn-primary" id="saveAdsgramBtn" type="button">💾 Save Adsgram ID</button>
+  <span id="saveAdsgramMsg" style="margin-left:12px;font-size:.85rem;color:var(--success);display:none;">✅ Saved!</span>
+</section>
+
+<!-- All listings -->
+<section class="section">
+  <h2 class="section-title">🏪 Listing Inventory</h2>
+  <p class="page-subtitle">Includes expired auctions still in the inventory. Viewing this page does not settle or cancel listings.</p>
+  <p class="page-subtitle">Cancel / Delist returns the card to the seller and refunds any highest bid. The listing fee is not automatically refunded.</p>
+  {% if listings %}
+  <div class="listing-table-wrap">
+    <table class="listing-table">
+      <thead>
+        <tr>
+          <th>Character</th><th>Rarity</th><th>Seller</th>
+          <th>Type</th><th>Price / starting price</th><th>Highest bid</th>
+          <th>Highest bidder</th><th>Expiry</th><th>Listed</th><th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="adminListingsBody">
+        {% for lst in listings %}
+        <tr id="admin-row-{{ lst._id_str }}">
+          <td class="td-char">
+            {% if lst.char_video %}
+            <video data-video-src="{{ lst.char_video }}" class="table-char-img char-video"
+                   preload="none"
+                   {% if lst.char_img %}poster="{{ lst.char_img }}"{% endif %}></video>
+            {% else %}
+            <img src="{{ lst.char_img }}" alt="" class="table-char-img"
+                 onerror="this.onerror=null;this.src='/static/img/card-placeholder.svg';this.classList.add('img-ready');">
+            {% endif %}
+            <span>{{ lst.char.name }}</span>
+          </td>
+          <td>{{ lst.char.rarity }}</td>
+          <td>{{ lst.seller_name }}</td>
+          <td>{{ (lst.listing_type or 'fixed')|capitalize }}</td>
+          <td class="price-cell">{{ lst.price_str }}</td>
+          <td>{{ lst.bid_str if lst.is_auction else '—' }}</td>
+          <td>{{ lst.bidder_str if lst.is_auction else '—' }}</td>
+          <td>{% if lst.is_auction %}{{ lst.ends_at_str }}{% if lst.is_expired %}<br><span class="text-muted">Expired</span>{% endif %}{% else %}—{% endif %}</td>
+          <td>{{ lst.ago }}</td>
+          <td>
+            <button type="button" class="btn btn-danger btn-xs admin-delist-btn" data-lid="{{ lst._id_str }}">
+              🗑️ Cancel / Delist
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state small"><div class="empty-desc">{{ 'No listings on this page' if listings_page > 1 else 'No listings in inventory' }}</div></div>
+  {% endif %}
+  <nav class="pagination" aria-label="Listing inventory pages">
+    {% if listings_page > 1 %}
+    <a class="page-btn" href="{{ url_for('admin', listings_page=listings_page - 1, _anchor='admin-overview') }}" rel="prev">Previous</a>
+    {% if not listings %}<a class="page-btn" href="{{ url_for('admin', listings_page=1, _anchor='admin-overview') }}">First page</a>{% endif %}
+    {% endif %}
+    <span class="page-btn" aria-current="page">Page {{ listings_page }}</span>
+    {% if listings_has_next %}
+    <a class="page-btn" href="{{ url_for('admin', listings_page=listings_page + 1, _anchor='admin-overview') }}" rel="next">Next</a>
+    {% endif %}
+  </nav>
+</section>
+
+<!-- Mini app branding -->
+<section class="section">
+  <h2 class="section-title">✦ Mini App Branding</h2>
+  <p class="page-subtitle">Change the name and subtitle shown at the top of the mini app. Upload its photo under Site Logo below.</p>
+  <form id="brandingForm">
+    <div class="settings-grid">
+      <div class="form-group"><label class="form-label" for="cfg-SITE_TITLE">App name</label><input class="form-input" id="cfg-SITE_TITLE" name="SITE_TITLE" type="text" required maxlength="40" value="{{ config.SITE_TITLE }}" placeholder="WAIFU."></div>
+      <div class="form-group"><label class="form-label" for="cfg-SITE_SUBTITLE">Subtitle (optional)</label><input class="form-input" id="cfg-SITE_SUBTITLE" name="SITE_SUBTITLE" type="text" maxlength="64" value="{{ config.SITE_SUBTITLE }}" placeholder="TELEGRAM CATCH BOT"></div>
+    </div>
+    <button class="btn btn-primary btn-sm" id="saveBrandingBtn" type="submit">Save Branding</button>
+    <span id="brandingMsg" role="status" style="margin-left:10px;font-size:.85rem;"></span>
+  </form>
+</section>
+
+<!-- Logo -->
+<section class="section">
+  <h2 class="section-title">🖼️ Site Logo</h2>
+  <p class="page-subtitle">This photo appears beside your mini app name. PNG, JPEG, GIF or WebP, up to {{ logo_upload_mb }} MB.</p>
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+    <div id="logo-preview-wrap">
+      {% if site_logo_url %}
+        <img src="{{ site_logo_url }}" id="logo-preview" alt="Current site logo" style="width:64px;height:64px;border-radius:10px;object-fit:cover;border:1px solid var(--border);">
+      {% else %}
+        <div id="logo-preview" style="width:64px;height:64px;border-radius:10px;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:2rem;">🌸</div>
+      {% endif %}
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <label class="btn btn-primary btn-sm" style="cursor:pointer;display:inline-block;">
+        📤 Upload Logo
+        <input type="file" id="logoFileInput" accept="image/png,image/jpeg,image/gif,image/webp" style="display:none;">
+      </label>
+      <button class="btn btn-danger btn-sm" id="logoDeleteBtn" type="button"{% if not site_logo_url %} style="display:none;"{% endif %}>🗑️ Remove</button>
+    </div>
+    <span id="logoMsg" style="font-size:.85rem;color:var(--success);display:none;"></span>
+  </div>
+</section>
+
+<!-- Welcome carousel images -->
+<section class="section">
+  <h2 class="section-title">👋 Welcome Images</h2>
+  <p style="color:var(--text3);font-size:.85rem;margin-bottom:14px;">Add up to {{ welcome_max_slides }} welcome images. Select several photos at once; each is resized and compressed. With two or more images, Home slides to the next photo every 3 seconds.</p>
+  <div class="welcome-admin-upload">
+    <input class="form-input" id="welcomeFileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple>
+    <button class="btn btn-primary" id="uploadWelcomeBtn" type="button">📤 Upload Welcome Images</button>
+    <span id="welcomeUploadMsg" style="font-size:.82rem;color:var(--success);display:none;"></span>
+  </div>
+  <div class="welcome-admin-grid" id="welcomeAdminGrid" data-count="{{ welcome_slides|length }}">
+    {% for slide in welcome_slides %}
+    <div class="welcome-admin-card" data-index="{{ loop.index0 }}">
+      <img src="{{ url_for('welcome_media', index=loop.index0) }}" alt="Welcome {{ loop.index }}">
+      <button class="btn btn-danger btn-xs welcome-delete-btn" type="button" data-index="{{ loop.index0 }}">🗑️ Delete</button>
+    </div>
+    {% else %}<div class="empty-state small" id="welcomeEmpty"><div class="empty-desc">No welcome images yet.</div></div>{% endfor %}
+  </div>
+</section>
+
+<!-- Ad Banner -->
+<section class="section">
+  <h2 class="section-title">📣 Market Mini Banner Ad</h2>
+  <p style="color:var(--text3);font-size:.85rem;margin-bottom:18px;">
+    Image သို့မဟုတ် video URL ထည့်ပါ။ Market ထဲမှာ featured banner အနေနဲ့ ပေါ်လာပြီး × နဲ့ ဖျောက်နိုင်ပါမယ်။ Video ကို နှိပ်မှ play လုပ်ပါမယ်။ View offer က အောက်က link ကို ဖွင့်ပေးပါမယ်။
+  </p>
+  <div class="ad-upload-row" style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:18px;padding:12px 14px;background:var(--bg2);border:1px solid var(--border);border-radius:12px;">
+    <div class="form-group" style="margin-bottom:0;flex:1;min-width:220px;">
+      <label class="form-label">Upload Image / Video Directly</label>
+      <input class="form-input" id="adBannerFileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime,video/ogg">
+      <div class="form-hint" style="color:var(--text3);font-size:.78rem;margin-top:4px;">Maximum {{ ad_upload_mb }} MB. Upload လုပ်ပြီးရင် URL မလိုတော့ပါ။</div>
+    </div>
+    <button class="btn btn-primary" id="uploadAdBannerBtn" type="button">📤 Upload File</button>
+    {% if config.AD_BANNER_URL %}<button class="btn btn-danger" id="deleteAdBannerBtn" type="button">🗑️ Remove Ad</button>{% endif %}
+    <span id="adUploadMsg" style="font-size:.82rem;color:var(--success);display:none;"></span>
+  </div>
+  <div class="settings-grid" id="adBannerForm">
+    <div class="form-group">
+      <label class="form-label">Image / Video URL</label>
+      <input class="form-input" id="cfg-AD_BANNER_URL" type="url"
+             placeholder="https://example.com/ad.jpg or ad.mp4"
+             value="{{ config.AD_BANNER_URL }}">
+      <div class="form-hint" style="color:var(--text3);font-size:.78rem;margin-top:4px;">
+        `.jpg`, `.png`, `.gif`, `.webp`, `.mp4`, `.webm` စသည့် direct media link သုံးပါ။
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Click Link</label>
+      <input class="form-input" id="cfg-AD_BANNER_LINK" type="url"
+             placeholder="https://t.me/yourchannel"
+             value="{{ config.AD_BANNER_LINK }}">
+      <div class="form-hint" style="color:var(--text3);font-size:.78rem;margin-top:4px;">
+        Banner နှိပ်သောအခါ ဖွင့်မည့် link ဖြစ်ပါသည်။
+      </div>
+    </div>
+  </div>
+  <button class="btn btn-primary" id="saveAdBannerBtn" style="margin-top:8px;">💾 Save Market Ad</button>
+  <span id="saveAdBannerMsg" style="margin-left:12px;font-size:.85rem;color:var(--success);display:none;">✅ Saved!</span>
+</section>
+
+<!-- Brand Animation -->
+<section class="section">
+  <h2 class="section-title">✨ Waifu Market Animation</h2>
+  <p style="color:var(--text3);font-size:.85rem;margin-bottom:18px;">
+    အပေါ်က Waifu Market စာသားအတွက် animation ကို ရွေးပါ။ Random ထားရင် page ဖွင့်တိုင်း ၁၀ မျိုးထဲက တစ်မျိုးပြောင်းပါမယ်။
+  </p>
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+    <select class="form-input" id="brandAnimationSelect" style="max-width:280px;">
+      <option value="random" {% if config.BRAND_ANIMATION == 'random' %}selected{% endif %}>🎲 Random (10 styles)</option>
+      <option value="brand-anim-shimmer" {% if config.BRAND_ANIMATION == 'brand-anim-shimmer' %}selected{% endif %}>🌈 Shimmer</option>
+      <option value="brand-anim-pulse" {% if config.BRAND_ANIMATION == 'brand-anim-pulse' %}selected{% endif %}>💓 Pulse</option>
+      <option value="brand-anim-float" {% if config.BRAND_ANIMATION == 'brand-anim-float' %}selected{% endif %}>☁️ Float</option>
+      <option value="brand-anim-bounce" {% if config.BRAND_ANIMATION == 'brand-anim-bounce' %}selected{% endif %}>⬆️ Bounce</option>
+      <option value="brand-anim-sway" {% if config.BRAND_ANIMATION == 'brand-anim-sway' %}selected{% endif %}>↔️ Sway</option>
+      <option value="brand-anim-glow" {% if config.BRAND_ANIMATION == 'brand-anim-glow' %}selected{% endif %}>✨ Glow</option>
+      <option value="brand-anim-rainbow" {% if config.BRAND_ANIMATION == 'brand-anim-rainbow' %}selected{% endif %}>🌈 Rainbow</option>
+      <option value="brand-anim-wobble" {% if config.BRAND_ANIMATION == 'brand-anim-wobble' %}selected{% endif %}>〰️ Wobble</option>
+      <option value="brand-anim-heartbeat" {% if config.BRAND_ANIMATION == 'brand-anim-heartbeat' %}selected{% endif %}>💗 Heartbeat</option>
+      <option value="brand-anim-electric" {% if config.BRAND_ANIMATION == 'brand-anim-electric' %}selected{% endif %}>⚡ Electric</option>
+    </select>
+    <button class="btn btn-primary" id="saveBrandAnimationBtn" type="button">💾 Save Animation</button>
+    <span id="saveBrandAnimationMsg" style="font-size:.85rem;color:var(--success);display:none;">✅ Saved!</span>
+  </div>
+</section>
+
+<!-- Lucky pool -->
+<section class="section">
+  <h2 class="section-title">🍯 Lucky Buy Pool</h2>
+  <p style="color:var(--text3);font-size:.85rem;margin-bottom:14px;">
+    User တွေ Lucky Buy ကံစမ်းတိုင်း ထည့်သော internal coins များကို ဒီစုဗူးထဲမှာ မှတ်ထားပါသည်။ အနိုင်ရသော card payout ကို Owner Wallet မဟုတ်ဘဲ ဒီစုဗူးထဲကသာ ပေးပါမည်။
+  </p>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <div style="padding:14px 18px;border:1px solid rgba(255,230,109,.35);border-radius:12px;background:rgba(255,230,109,.08);">
+      <span style="color:var(--text3);font-size:.82rem;">Current pool</span><br>
+      <strong style="color:#ffe66d;font-size:1.35rem;"><span id="luckyPoolBalance">{{ lucky_pool_balance }}</span></strong>
+    </div>
+    <span style="color:var(--text3);font-size:.82rem;">Pool မလုံလောက်သေးသော card များမှာ win မပေးဘဲ stake ကို pool ထဲ ဆက်စုပါမည်။</span>
+  </div>
+</section>
+
+<!-- Settings -->
+<section class="section">
+  <h2 class="section-title">🔧 Connection Settings</h2>
+  <p style="color:var(--text3);font-size:.85rem;margin-bottom:18px;">
+    Update Bot API URL/Key and other non-sensitive settings.
+    To change MONGO_URI or BOT_TOKEN visit <a href="{{ url_for('setup') }}">Setup page</a>.
+  </p>
+  <div class="settings-grid" id="settingsForm">
+    <div class="form-group">
+      <label class="form-label">Bot API URL</label>
+      <input class="form-input" id="cfg-BOT_API_URL" type="url"
+             placeholder="https://your-bot.onrender.com"
+             value="{{ config.BOT_API_URL }}">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Bot API Key</label>
+      <input class="form-input" id="cfg-BOT_API_KEY" type="password"
+             placeholder="leave blank to keep existing"
+             autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Bot Username</label>
+      <input class="form-input" id="cfg-BOT_USERNAME" type="text"
+             placeholder="MyWaifuBot" value="{{ config.BOT_USERNAME }}">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Market URL</label>
+      <input class="form-input" id="cfg-MARKET_URL" type="url"
+             placeholder="https://your-web.onrender.com"
+             value="{{ config.MARKET_URL }}">
+      <div class="form-hint" style="color:var(--text3);font-size:.78rem;margin-top:4px;">
+        Paste this web app's URL so the bot's /market button links here.
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Owner ID</label>
+      <input class="form-input" id="cfg-OWNER_ID" type="text"
+             placeholder="123456789" value="{{ config.OWNER_ID }}">
+    </div>
+    <div class="form-group">
+      <label class="form-label">DB Name</label>
+      <input class="form-input" id="cfg-DB_NAME" type="text"
+             placeholder="waifu_bot" value="{{ config.DB_NAME }}">
+    </div>
+  </div>
+  <button class="btn btn-primary" id="saveSettingsBtn" style="margin-top:8px;">
+    💾 Save Settings
+  </button>
+  <span id="saveSettingsMsg" style="margin-left:12px;font-size:.85rem;color:var(--success);display:none;">✅ Saved!</span>
+</section>
+
+<!-- ── Maintenance Mode ─────────────────────────────────────────────────────── -->
+<section class="section">
+  <h2 class="section-title">🛠 Website Maintenance Mode</h2>
+  <div class="wheel-toggle-row">
+    <div>
+      <div style="font-weight:600;color:var(--text);font-size:.9rem;">Maintenance Mode</div>
+      <div style="font-size:.8rem;color:var(--text3);margin-top:2px;">ON ပြုလုပ်ထားလျှင် owner မဟုတ်သော user များကို maintenance စာမျက်နှာပြပါမည်။ Owner သည် admin panel ကို ဆက်လက်အသုံးပြုနိုင်ပါသည်။</div>
+    </div>
+    <label class="wh-toggle-label">
+      <input type="checkbox" id="maintenanceModeToggle" class="wh-toggle-cb" {% if maintenance_mode %}checked{% endif %}>
+      <span class="wh-toggle-track"></span>
+      <span class="wh-toggle-text" id="maintenanceModeText">{% if maintenance_mode %}ON{% else %}OFF{% endif %}</span>
+    </label>
+  </div>
+  <div id="maintenanceModeMsg" style="margin-top:10px;font-size:.82rem;color:var(--text3);"></div>
+</section>
+
+<section class="section">
+  <h2 class="section-title">✦ Cleaning</h2>
+  <label class="wh-toggle-label"><input type="checkbox" id="cleanShowToggle" class="wh-toggle-cb" {% if clean_show %}checked{% endif %}><span class="wh-toggle-track"></span><span id="cleanShowText">{{ 'Visible' if clean_show else 'Hidden' }}</span></label>
+  <p class="text-muted">Show / hide Clean on Home. Common $1 · Rare $1.50 · Medium $1.80 · Legendary $2 · Mythical $2.30 · Divine $3.50. Other rarities cannot be cleaned.</p>
+</section>
+<!-- ── Rocket Game ─────────────────────────────────────────────────────────── -->
+<section class="section">
+  <h2 class="section-title">🚀 Rocket Game</h2>
+  <div class="wheel-toggle-row">
+    <div><div style="font-weight:600;color:var(--text);font-size:.9rem;">Rocket visibility</div><div style="font-size:.8rem;color:var(--text3);margin-top:2px;">OFF hides the card and blocks the page/API.</div></div>
+    <label class="wh-toggle-label"><input type="checkbox" id="rocketShowToggle" class="wh-toggle-cb" {% if rocket_show %}checked{% endif %}><span class="wh-toggle-track"></span><span id="rocketShowText" class="wh-toggle-text">{% if rocket_show %}Visible{% else %}Hidden{% endif %}</span></label>
+  </div>
+  <div style="margin-top:12px;color:var(--text3);font-size:.82rem;">Rocket pool: <strong style="color:#55dfff"><span id="rocketPoolBalance">{{ rocket_pool_balance }}</span></strong></div>
+</section>
+
+<section class="section">
+  <h2 class="section-title">Reset Pool</h2>
+  <p class="text-muted">Set the selected pool to $0.00. User wallets stay unchanged.</p>
+  <button class="btn btn-danger" data-reset-pool="lucky">Reset Lucky Pool</button>
+  <button class="btn btn-danger" data-reset-pool="rocket">Reset Rocket Pool</button>
+</section>
+
+<!-- ── Spin Wheel ──────────────────────────────────────────────────────────── -->
+<section class="section">
+  <h2 class="section-title">🎡 Spin Wheel</h2>
+
+  <!-- Show/Hide toggle -->
+  <div class="wheel-toggle-row">
+    <div>
+      <div style="font-weight:600;color:var(--text);font-size:.9rem;">Wheel button visibility</div>
+      <div style="font-size:.8rem;color:var(--text3);margin-top:2px;">Show or hide the Wheel button on Home</div>
+    </div>
+    <label class="wh-toggle-label">
+      <input type="checkbox" id="wheelShowToggle" class="wh-toggle-cb" {% if wheel_show %}checked{% endif %}>
+      <span class="wh-toggle-track"></span>
+      <span class="wh-toggle-text" id="wheelShowText">{% if wheel_show %}Visible{% else %}Hidden{% endif %}</span>
+    </label>
+  </div>
+
+  <!-- Prize list -->
+  <div style="margin-bottom:10px;font-size:.85rem;color:var(--text2);font-weight:600;">Prize List
+    <span style="font-size:.75rem;font-weight:400;color:var(--text3);margin-left:6px;">% = chance weight (e.g. 50+30+20 = 100)</span>
+  </div>
+  <div class="listing-table-wrap" style="margin-bottom:16px;">
+    <table class="listing-table" id="adminPrizesTable">
+      <thead><tr><th>Type</th><th>Value</th><th>Label</th><th>%</th><th></th></tr></thead>
+      <tbody id="adminPrizesBody">
+        {% for p in wheel_prizes %}
+        <tr data-pid="{{ p.id }}">
+          <td><span class="prize-type-badge prize-type-{{ p.type }}">{{ p.type }}</span></td>
+          <td style="font-size:.82rem;color:var(--text2);">{{ p.value }}</td>
+          <td style="font-weight:600;">{{ p.label }}</td>
+          <td style="color:var(--purple);font-weight:600;">{{ p.percent }}%</td>
+          <td><button class="btn btn-danger btn-xs del-prize-btn" data-pid="{{ p.id }}">🗑</button></td>
+        </tr>
+        {% else %}
+        <tr id="no-prizes-row"><td colspan="5" style="text-align:center;color:var(--text3);font-size:.85rem;">No prizes yet</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Add prize form -->
+  <div class="wheel-add-prize-form" id="addPrizeForm">
+    <div class="form-group" style="margin-bottom:0;">
+      <label class="form-label" style="font-size:.8rem;">Type</label>
+      <select class="form-input" id="newPrizeType" style="height:36px;font-size:.85rem;" onchange="onPrizeTypeChange()">
+        <option value="coins">💰 Money ($)</option>
+        <option value="char">🎭 Character ID</option>
+        <option value="thanks">🙏 Thank You</option>
+      </select>
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label class="form-label" id="newPrizeValueLabel" style="font-size:.8rem;">Amount ($)</label>
+      <input class="form-input" id="newPrizeValue" type="text" placeholder="0.10" style="height:36px;font-size:.85rem;">
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label class="form-label" style="font-size:.8rem;">Label</label>
+      <input class="form-input" id="newPrizeLabel" type="text" placeholder="$0.10" style="height:36px;font-size:.85rem;">
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label class="form-label" style="font-size:.8rem;">% Chance</label>
+      <input class="form-input" id="newPrizePct" type="number" min="1" max="100" value="10" style="height:36px;font-size:.85rem;width:80px;">
+    </div>
+    <button class="btn btn-primary btn-sm" id="addPrizeBtn" style="align-self:flex-end;height:36px;">+ Add</button>
+  </div>
+
+  <div style="display:flex;gap:10px;align-items:center;margin-top:14px;">
+    <button class="btn btn-primary" id="savePrizesBtn">💾 Save All Prizes</button>
+    <span id="savePrizesMsg" style="font-size:.85rem;color:var(--success);display:none;">✅ Saved!</span>
+  </div>
+</section>
+
+<!-- ── Card Update ───────────────────────────────────────────────────────────── -->
+<section class="section">
+  <h2 class="section-title">🃏 Card Update</h2>
+  <div class="wheel-toggle-row">
+    <div>
+      <div style="font-weight:600;color:var(--text);font-size:.9rem;">Card Update button visibility</div>
+      <div style="font-size:.8rem;color:var(--text3);margin-top:2px;">Show or hide the Card Update button on Home. Source cards must be Legend or higher; success chance changes by target rarity and a loss removes the source card.</div>
+    </div>
+    <label class="wh-toggle-label">
+      <input type="checkbox" id="cardUpdateShowToggle" class="wh-toggle-cb" {% if card_update_show %}checked{% endif %}>
+      <span class="wh-toggle-track"></span>
+      <span class="wh-toggle-text" id="cardUpdateShowText">{% if card_update_show %}Visible{% else %}Hidden{% endif %}</span>
+    </label>
+  </div>
+</section>
+
+<!-- ── Event Draw ───────────────────────────────────────────────────────────── -->
+<section class="section">
+  <h2 class="section-title">🎴 Event Draw</h2>
+  <p class="page-subtitle">1 Draw / 10 Draw event. Draw costs and cash rewards use the user's dollar-denominated in-app wallet; rewards are selected by weight.</p>
+  <div class="wheel-toggle-row"><div><strong>Event visibility</strong><div class="text-muted">Show the Event button on Home and allow draws.</div></div><label class="wh-toggle-label"><input type="checkbox" id="eventEnabledToggle" class="wh-toggle-cb" {% if event.enabled %}checked{% endif %}><span class="wh-toggle-track"></span><span id="eventEnabledText" class="wh-toggle-text">{{ 'Visible' if event.enabled else 'Hidden' }}</span></label></div>
+  <div class="settings-grid" style="margin-top:14px;">
+    <div class="form-group"><label class="form-label">Event title</label><input class="form-input" id="eventTitle" maxlength="80" value="{{ event.title }}"></div>
+    <div class="form-group"><label class="form-label">Ends / schedule label</label><input class="form-input" id="eventEnds" maxlength="80" placeholder="2026-12-31 23:59" value="{{ event.ends_at }}"></div>
+    <div class="form-group"><label class="form-label">1 Draw cost ($)</label><input class="form-input" id="eventCost1" type="number" min="0" step="0.01" value="{{ '%.2f'|format(event.cost_1 / 100) }}"></div>
+    <div class="form-group"><label class="form-label">10 Draw cost ($)</label><input class="form-input" id="eventCost10" type="number" min="0" step="0.01" value="{{ '%.2f'|format(event.cost_10 / 100) }}"></div>
+  </div>
+  <label class="form-label" for="eventDescription">Description</label><input class="form-input" id="eventDescription" maxlength="240" value="{{ event.description }}">
+  <div class="event-cards-heading"><strong>Rarity weights</strong><span class="form-hint text-muted">Database ထဲက Common ကနေ Mythical အထိ ဒီ weight အတိုင်း random ရွေးပါမယ်။</span></div>
+  <div class="event-rarity-rows">
+    {% for item in event.rarity_weights %}
+    <div class="event-rarity-row" data-event-rarity-row><label>{{ item.rarity }}</label><input class="form-input event-rarity-weight" type="number" min="0" step="0.01" value="{{ item.weight }}" aria-label="{{ item.rarity }} weight"><span class="text-muted">weight</span></div>
+    {% endfor %}
+  </div>
+  <div class="event-cards-heading"><strong>Cash &amp; Thank You rewards</strong><span class="form-hint text-muted">Cash reward amount ကို $0.01 မှ $1,000 အတွင်း owner စိတ်ကြိုက်ပြင်ပါ။ Cash/Thank You စုစုပေါင်းပေါက်အားကို cards ထက် အနည်းဆုံး 1.5x အလိုအလျောက်မြှင့်ထားပါသည်။</span></div>
+  <div class="event-rarity-rows event-money-rows">
+    {% for item in event.money_rewards %}
+    <div class="event-rarity-row" data-event-money-row data-kind="{{ item.kind }}">
+      <label>{{ 'Thank You' if item.kind == 'thanks' else 'Cash ($)' }}</label>
+      {% if item.kind == 'money' %}<input class="form-input event-money-amount" type="number" min="0.01" max="1000" step="0.01" value="{{ '%.2f'|format(item.amount / 100) }}" aria-label="Cash reward amount in dollars">{% else %}<span class="event-money-amount-placeholder" aria-hidden="true">—</span>{% endif %}
+      <input class="form-input event-money-weight" type="number" min="0" step="0.01" value="{{ item.weight }}" aria-label="{{ 'Thank You' if item.kind == 'thanks' else 'Cash' }} reward weight">
+      <span class="text-muted">weight</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="event-cards-heading"><strong>Event Cards</strong><span class="form-hint text-muted">Card တစ်ခုချင်း redeem လုပ်ရန်လိုအပ်သော Key အရေအတွက်ကို 1 မှ 1,000,000 အတွင်း owner စိတ်ကြိုက်သတ်မှတ်ပါ။</span></div>
+  <div id="eventCardsRows" class="event-cards-rows">
+    {% for card in event.event_cards %}
+    <div class="event-pool-row" data-event-card-row>
+      <input class="form-input event-card-id" type="text" placeholder="Card ID" value="{{ card.id }}" maxlength="100" aria-label="Card ID">
+      <input class="form-input event-card-weight" type="number" min="0" step="0.01" placeholder="Weight" value="{{ card.weight }}" aria-label="Drop weight">
+      <input class="form-input event-card-keys" type="number" min="1" max="1000000" step="1" value="{{ card.keys_required|int }}" aria-label="Event Keys required to redeem">
+      <button class="btn btn-danger btn-xs event-card-remove" type="button" title="Remove card">🗑</button>
+    </div>
+    {% else %}<div class="text-muted" id="eventCardsEmpty">No cards yet. Add a card ID below.</div>{% endfor %}
+  </div>
+  <button class="btn btn-ghost btn-sm" id="addEventCardBtn" type="button">＋ Add Event Card ID</button>
+  <div class="event-asset-grid">
+    <label class="form-group"><span class="form-label">Event background</span><input class="form-input" id="eventBackgroundFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+    <label class="form-group"><span class="form-label">Background music</span><input class="form-input" id="eventMusicFile" type="file" accept="audio/mpeg,audio/ogg,audio/wav,audio/webm"></label>
+    <label class="form-group"><span class="form-label">Reveal sound effect</span><input class="form-input" id="eventSfxFile" type="file" accept="audio/mpeg,audio/ogg,audio/wav,audio/webm"></label>
+  </div>
+  <button class="btn btn-primary" id="saveEventBtn" type="button">💾 Save Event</button><span id="saveEventMsg" class="text-muted" style="margin-left:10px;"></span>
+</section>
+
+<!-- ── Daily Rare Rarity Controls ───────────────────────────────────────────── -->
+<section class="section">
+  <h2 class="section-title">📅 Daily Rare Rarity Controls</h2>
+  <p style="color:var(--text3);font-size:.82rem;margin-bottom:14px;">
+    Set today’s limit for each rare rarity. <strong>0 = locked</strong> (cannot spawn), <strong>1–998 = daily cap</strong>, and <strong>999 = unlimited</strong> so the normal rarity percentage is used. Used counts reset to 0 automatically when the date changes. Current day: <strong>{{ daily_quota_date }}</strong>
+  </p>
+  <div class="daily-rarity-grid" id="dailyRarityGrid">
+    {% for row in daily_rarity_rows %}
+    <div class="daily-rarity-item">
+      <label class="form-label" for="daily-rarity-{{ loop.index }}">{{ row.key }}</label>
+      <div class="daily-rarity-input-row">
+        <input class="form-input daily-rarity-input" id="daily-rarity-{{ loop.index }}" data-rarity-key="{{ row.key }}" type="number" min="0" max="999" step="1" value="{{ row.limit }}">
+        <span class="daily-rarity-used">Used <strong>{{ row.used }}</strong></span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap;">
+    <button class="btn btn-primary" id="saveDailyRarityBtn" type="button">💾 Save Daily Limits</button>
+    <span id="saveDailyRarityMsg" style="font-size:.85rem;color:var(--success);display:none;">✅ Saved!</span>
+  </div>
+</section>
+
+<!-- ── Secret Codes ─────────────────────────────────────────────────────────── -->
+<section class="section">
+  <h2 class="section-title">🔑 Secret Codes</h2>
+  <p style="color:var(--text3);font-size:.82rem;margin-bottom:14px;">
+    Users enter these codes in the Wheel modal to spin. Each code can be used once per user. Set limit to 0 for unlimited users.
+  </p>
+  <div class="listing-table-wrap" style="margin-bottom:16px;">
+    <table class="listing-table" id="adminCodesTable">
+      <thead><tr><th>Code</th><th>Limit</th><th>Uses</th><th>Created</th><th></th></tr></thead>
+      <tbody id="adminCodesBody">
+        {% for c in wheel_codes %}
+        <tr id="code-row-{{ c.id }}">
+          <td style="font-family:monospace;font-weight:700;font-size:.9rem;letter-spacing:1px;">{{ c.code }}</td>
+          <td>{% if c.limit == 0 %}∞{% else %}{{ c.limit }}{% endif %}</td>
+          <td style="color:var(--text2);">{{ c.uses }}</td>
+          <td style="font-size:.78rem;color:var(--text3);">{{ c.created_at|int|string }}</td>
+          <td><button class="btn btn-danger btn-xs del-code-btn" data-cid="{{ c.id }}">🗑</button></td>
+        </tr>
+        {% else %}
+        <tr id="no-codes-row"><td colspan="5" style="text-align:center;color:var(--text3);font-size:.85rem;">No codes yet</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="wheel-add-code-form">
+    <div class="form-group" style="margin-bottom:0;flex:1;">
+      <label class="form-label" style="font-size:.8rem;">Code Text</label>
+      <input class="form-input" id="newCodeText" type="text" placeholder="KITE" maxlength="32"
+             style="height:36px;font-size:.85rem;text-transform:uppercase;letter-spacing:2px;" autocomplete="off">
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label class="form-label" style="font-size:.8rem;">Limit (0=∞)</label>
+      <input class="form-input" id="newCodeLimit" type="number" min="0" value="0"
+             style="height:36px;font-size:.85rem;width:90px;">
+    </div>
+    <button class="btn btn-primary btn-sm" id="addCodeBtn" style="align-self:flex-end;height:36px;">+ Add Code</button>
+    <span id="addCodeMsg" style="font-size:.82rem;align-self:flex-end;padding-bottom:2px;display:none;"></span>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('cleanShowToggle').addEventListener('change', async function() {
+  this.disabled = true;
+  const res = await apiPost('/api/admin/clean/show', {show: this.checked});
+  if (!res.ok) { this.checked = !this.checked; showToast(res.error || 'Save failed', 'error'); }
+  document.getElementById('cleanShowText').textContent = this.checked ? 'Visible' : 'Hidden';
+  this.disabled = false;
+});
+
+document.querySelectorAll('[data-reset-pool]').forEach(button => {
+  button.addEventListener('click', async () => {
+    if (button.disabled || !confirm(`Reset ${button.dataset.resetPool} pool to $0.00?`)) return;
+    button.disabled = true;
+    try {
+      const result = await apiPost('/api/admin/pool/reset', {pool: button.dataset.resetPool});
+      if (result.ok) document.getElementById(button.dataset.resetPool + 'PoolBalance').textContent = result.balance;
+      showToast(result.ok ? 'Pool reset to $0.00' : result.error, result.ok ? 'success' : 'error');
+    } finally { button.disabled = false; }
+  });
+});
+document.querySelectorAll('[data-web-ban]').forEach(button=>button.addEventListener('click',async()=>{
+  const buttons=[...document.querySelectorAll('[data-web-ban]')];
+  buttons.forEach(b=>b.disabled=true);
+  const result=await apiPost('/api/admin/web-ban',{user_id:document.getElementById('banUserId').value.trim(),banned:button.dataset.webBan==='true'});
+  document.getElementById('webBanStatus').textContent=result.ok?`User ${result.user_id}: ${result.banned?'banned':'unbanned'}`:result.error;
+  buttons.forEach(b=>b.disabled=false);
+}));
+
+/* ── Admin section navigation ── */
+(() => {
+  const groups = {
+    overview: ['Listing Inventory'],
+    appearance: ['Mini App Branding', 'Site Logo', 'Welcome Images', 'Market Mini Banner Ad', 'Waifu Market Animation'],
+    market: ['Reset Pool', 'Lucky Buy Pool'],
+    games: ['Cleaning', 'Rocket Game', 'Spin Wheel', 'Card Update', 'Daily Rare Rarity Controls', 'Secret Codes'],
+    events: ['Event Draw'],
+    adsgram: ['Adsgram Ads'],
+    system: ['Connection Settings', 'Website Maintenance Mode', 'Web Ban / Unban']
+  };
+  const sections = [...document.querySelectorAll('section.section')];
+  const tabs = [...document.querySelectorAll('.admin-tab')];
+  const titleOf = section => section.querySelector('.section-title')?.textContent.trim() || '';
+  const groupOf = title => Object.entries(groups).find(([, names]) => names.some(name => title.includes(name)))?.[0] || 'system';
+  const show = group => {
+    sections.forEach(section => {
+      const title = titleOf(section);
+      const showAdsgramOnOverview = group === 'overview' && title.includes('Adsgram Ads');
+      section.classList.toggle('admin-section-hidden', groupOf(title) !== group && !showAdsgramOnOverview);
+    });
+    tabs.forEach(tab => tab.classList.toggle('is-active', tab.dataset.adminTab === group));
+    history.replaceState(null, '', `#admin-${group}`);
+  };
+  tabs.forEach(tab => tab.addEventListener('click', () => show(tab.dataset.adminTab)));
+  const requested = location.hash.replace('#admin-', '');
+  show(groups[requested] ? requested : 'overview');
+})();
+/* ── Admin delist ── */
+document.querySelectorAll('.admin-delist-btn').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const lid = btn.dataset.lid;
+    if (!confirm('Cancel this listing? The card returns to the seller and any highest bid is refunded. The listing fee is not automatically refunded.')) return;
+    btn.disabled = true; btn.textContent = '…';
+    try {
+      const res = await fetch(`/api/admin/delist/${encodeURIComponent(lid)}`, { method: 'POST',
+        headers: {'Content-Type':'application/json'} });
+      const data = await res.json();
+      if (data.ok) {
+        showToast('✅ Listing cancelled — card returned and any highest bid refunded; listing fee not automatically refunded.', 'success');
+        btn.closest('tr')?.remove();
+      } else {
+        showToast(`❌ ${data.error || 'Unable to cancel listing'}`, 'error');
+        btn.disabled = false; btn.textContent = '🗑️ Cancel / Delist';
+      }
+    } catch (error) {
+      showToast('❌ Unable to cancel listing. Refresh to check its status before retrying.', 'error');
+      btn.disabled = false; btn.textContent = '🗑️ Cancel / Delist';
+    }
+  });
+});
+
+
+/* ── Save settings ── */
+document.getElementById('saveBrandAnimationBtn')?.addEventListener('click', async () => {
+  const btn = document.getElementById('saveBrandAnimationBtn');
+  const msg = document.getElementById('saveBrandAnimationMsg');
+  btn.disabled = true; btn.textContent = '…';
+  const res = await apiPost('/api/admin/settings', {
+    BRAND_ANIMATION: document.getElementById('brandAnimationSelect').value
+  });
+  btn.disabled = false; btn.textContent = '💾 Save Animation';
+  if (res.ok) {
+    msg.style.display = 'inline';
+    setTimeout(() => msg.style.display = 'none', 2500);
+    showToast('✅ Brand animation saved!', 'success');
+  } else {
+    showToast('❌ ' + (res.error || 'Unable to save animation'), 'error');
+  }
+});
+
+document.getElementById('uploadAdBannerBtn')?.addEventListener('click', async () => {
+  const input = document.getElementById('adBannerFileInput');
+  const btn = document.getElementById('uploadAdBannerBtn');
+  const msg = document.getElementById('adUploadMsg');
+  const file = input.files[0];
+  if (!file) { showToast('⚠️ Please choose an image or video file first', 'error'); return; }
+  if (file.size > {{ ad_upload_mb }} * 1024 * 1024) { showToast('Maximum {{ ad_upload_mb }} MB per file.', 'error'); return; }
+  btn.disabled = true; btn.textContent = '⏳ Uploading…';
+  const form = new FormData();
+  form.append('ad_banner', file);
+  try {
+    const response = await fetch('/admin/ad-banner', { method: 'POST', body: form });
+    const res = await response.json();
+    if (res.ok) {
+      document.getElementById('cfg-AD_BANNER_URL').value = res.url;
+      msg.textContent = '✅ Uploaded'; msg.style.display = 'inline';
+      showToast('✅ Ad file uploaded!', 'success');
+      setTimeout(() => location.reload(), 700);
+    } else {
+      showToast('❌ ' + (res.error || 'Upload failed'), 'error');
+    }
+  } catch (error) {
+    showToast('❌ Upload failed. Please try again.', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '📤 Upload File';
+    input.value = '';
+  }
+});
+
+document.getElementById('deleteAdBannerBtn')?.addEventListener('click', async () => {
+  if (!confirm('Remove the featured ad?')) return;
+  const btn = document.getElementById('deleteAdBannerBtn');
+  btn.disabled = true; btn.textContent = '…';
+  const res = await apiPost('/admin/ad-banner/delete');
+  if (res.ok) {
+    showToast('✅ Popup ad removed.', 'success');
+    setTimeout(() => location.reload(), 500);
+  } else {
+    btn.disabled = false; btn.textContent = '🗑️ Remove Ad';
+    showToast('❌ ' + (res.error || 'Unable to remove ad'), 'error');
+  }
+});
+
+document.getElementById('saveAdBannerBtn')?.addEventListener('click', async () => {
+  const btn = document.getElementById('saveAdBannerBtn');
+  const msg = document.getElementById('saveAdBannerMsg');
+  btn.disabled = true; btn.textContent = '…';
+  const res = await apiPost('/api/admin/settings', {
+    AD_BANNER_URL: document.getElementById('cfg-AD_BANNER_URL').value.trim(),
+    AD_BANNER_LINK: document.getElementById('cfg-AD_BANNER_LINK').value.trim()
+  });
+  btn.disabled = false; btn.textContent = '💾 Save Ad Banner';
+  if (res.ok) {
+    msg.style.display = 'inline';
+    setTimeout(() => msg.style.display = 'none', 2500);
+    showToast('✅ Ad banner saved!', 'success');
+  } else {
+    showToast('❌ ' + (res.error || 'Unable to save ad banner'), 'error');
+  }
+});
+
+document.getElementById('saveSettingsBtn')?.addEventListener('click', async () => {
+  const fields = ['BOT_API_URL','BOT_API_KEY','BOT_USERNAME','MARKET_URL','OWNER_ID','DB_NAME'];
+  const payload = {};
+  fields.forEach(k => {
+    const el = document.getElementById(`cfg-${k}`);
+    if (el && (k === 'ADSGRAM_BLOCK_ID' || el.value.trim())) payload[k] = el.value.trim();
+  });
+  const btn = document.getElementById('saveSettingsBtn');
+  btn.disabled = true; btn.textContent = '…';
+  const res  = await fetch('/api/admin/settings', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  btn.disabled = false; btn.textContent = '💾 Save Settings';
+  if (data.ok) {
+    const msg = document.getElementById('saveSettingsMsg');
+    msg.style.display = 'inline';
+    setTimeout(() => msg.style.display = 'none', 3000);
+    showToast('✅ Settings saved!', 'success');
+  } else {
+    showToast(`❌ ${data.error}`, 'error');
+  }
+});
+
+document.getElementById('saveAdsgramBtn')?.addEventListener('click', async () => {
+  const btn = document.getElementById('saveAdsgramBtn');
+  const msg = document.getElementById('saveAdsgramMsg');
+  btn.disabled = true; btn.textContent = '…';
+  const res = await apiPost('/api/admin/settings', {
+    ADSGRAM_BLOCK_ID: document.getElementById('cfg-ADSGRAM_BLOCK_ID').value.trim()
+  });
+  btn.disabled = false; btn.textContent = '💾 Save Adsgram ID';
+  if (res.ok) {
+    msg.style.display = 'inline';
+    setTimeout(() => msg.style.display = 'none', 2500);
+    showToast('✅ Adsgram block ID saved!', 'success');
+  } else {
+    showToast('❌ ' + (res.error || 'Unable to save Adsgram block ID'), 'error');
+  }
+});
+
+/* ── Mini app branding ── */
+document.getElementById('brandingForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = document.getElementById('saveBrandingBtn');
+  const message = document.getElementById('brandingMsg');
+  if (button.disabled) return;
+  button.disabled = true;
+  message.textContent = 'Saving…';
+  const result = await apiPost('/api/admin/settings', {
+    SITE_TITLE: document.getElementById('cfg-SITE_TITLE').value.trim(),
+    SITE_SUBTITLE: document.getElementById('cfg-SITE_SUBTITLE').value.trim(),
+  });
+  button.disabled = false;
+  message.textContent = result.ok ? 'Saved. Open Home to see your changes.' : result.error;
+  message.style.color = result.ok ? 'var(--success)' : 'var(--error)';
+});
+
+/* ── Logo upload / delete ── */
+const logoInput = document.getElementById('logoFileInput');
+const logoDeleteBtn = document.getElementById('logoDeleteBtn');
+logoInput.addEventListener('change', async () => {
+  const file = logoInput.files[0];
+  if (!file) return;
+  const msg = document.getElementById('logoMsg');
+  msg.style.display = 'inline';
+  if (file.size > {{ logo_upload_mb }} * 1024 * 1024) {
+    msg.textContent = 'Logo must be {{ logo_upload_mb }} MB or smaller.';
+    msg.style.color = 'var(--error)';
+    logoInput.value = '';
+    return;
+  }
+  logoInput.disabled = true;
+  logoDeleteBtn.disabled = true;
+  msg.textContent = 'Uploading…';
+  msg.style.color = 'var(--text2)';
+  const fd = new FormData();
+  fd.append('logo', file);
+  const data = await apiRequest('/admin/logo', { method: 'POST', body: fd });
+  logoInput.disabled = false;
+  logoDeleteBtn.disabled = false;
+  logoInput.value = '';
+  if (data.ok) {
+    const img = document.createElement('img');
+    img.id = 'logo-preview';
+    img.alt = 'Current site logo';
+    img.style = 'width:64px;height:64px;border-radius:10px;object-fit:cover;border:1px solid var(--border);';
+    img.src = data.url + '?t=' + Date.now();
+    document.getElementById('logo-preview').replaceWith(img);
+    logoDeleteBtn.style.display = 'inline-flex';
+    msg.textContent = 'Saved. Your mini app logo is updated.';
+    msg.style.color = 'var(--success)';
+  } else {
+    msg.textContent = data.error || 'Upload failed.';
+    msg.style.color = 'var(--error)';
+  }
+});
+logoDeleteBtn.addEventListener('click', async () => {
+  if (!confirm('Remove site logo?')) return;
+  logoDeleteBtn.disabled = true;
+  logoInput.disabled = true;
+  const data = await apiPost('/admin/logo/delete');
+  logoDeleteBtn.disabled = false;
+  logoInput.disabled = false;
+  if (data.ok) {
+    const div = document.createElement('div');
+    div.id = 'logo-preview';
+    div.style = 'width:64px;height:64px;border-radius:10px;background:var(--bg2);border:1px solid var(--border);display:grid;place-items:center;font-size:2rem;';
+    div.textContent = '🌸';
+    document.getElementById('logo-preview').replaceWith(div);
+    logoDeleteBtn.style.display = 'none';
+    document.getElementById('logoMsg').textContent = '';
+    showToast('Logo removed.', 'success');
+  } else showToast(data.error || 'Unable to remove logo.', 'error');
+});
+
+/* ── Welcome carousel upload / delete ── */
+document.getElementById('uploadWelcomeBtn')?.addEventListener('click', async () => {
+  const input = document.getElementById('welcomeFileInput');
+  const btn = document.getElementById('uploadWelcomeBtn');
+  const msg = document.getElementById('welcomeUploadMsg');
+  if (!input.files.length) { showToast('⚠️ Choose one or more images first.', 'error'); return; }
+  const grid = document.getElementById('welcomeAdminGrid');
+  if (Number(grid.dataset.count) + input.files.length > {{ welcome_max_slides }}) { showToast('Keep up to {{ welcome_max_slides }} welcome images. Remove an old image or select fewer files.', 'error'); return; }
+  if ([...input.files].some(file => file.size > {{ welcome_upload_mb }} * 1024 * 1024)) { showToast('Maximum {{ welcome_upload_mb }} MB per image.', 'error'); return; }
+  btn.disabled = true; btn.textContent = '⏳ Uploading…';
+  try {
+    for (const file of input.files) {
+      const form = new FormData(); form.append('welcome', file);
+      const response = await fetch('/admin/welcome', { method: 'POST', body: form });
+      const data = await response.json();
+      if (!data.ok) throw new Error(data.error || 'Upload failed');
+      grid.dataset.count = String(data.count);
+    }
+    msg.textContent = '✅ Uploaded and compressed'; msg.style.display = 'inline';
+    showToast('✅ Welcome images saved.', 'success');
+    setTimeout(() => location.reload(), 600);
+  } catch (error) { showToast('❌ ' + error.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = '📤 Upload Welcome Images'; input.value = ''; }
+});
+
+document.querySelectorAll('.welcome-delete-btn').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const index = btn.dataset.index;
+    if (!confirm('Delete this welcome image?')) return;
+    btn.disabled = true;
+    const response = await fetch(`/admin/welcome/${index}/delete`, { method: 'POST' });
+    const data = await response.json();
+    if (data.ok) { showToast('✅ Welcome image deleted.', 'success'); location.reload(); }
+    else { btn.disabled = false; showToast('❌ ' + (data.error || 'Delete failed'), 'error'); }
+  });
+});
+
+/* ── Wheel admin ── */
+function _escAdm(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+let _adminPrizes = {{ wheel_prizes | tojson }};
+
+function renderAdminPrizes() {
+  const tbody = document.getElementById('adminPrizesBody');
+  if (!_adminPrizes.length) {
+    tbody.innerHTML = '<tr id="no-prizes-row"><td colspan="5" style="text-align:center;color:var(--text3);font-size:.85rem;">No prizes yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = _adminPrizes.map((p, idx) => `
+    <tr>
+      <td><span class="prize-type-badge prize-type-${p.type}">${p.type}</span></td>
+      <td style="font-size:.82rem;color:var(--text2);">${_escAdm(String(p.value||''))}</td>
+      <td style="font-weight:600;">${_escAdm(p.label||'')}</td>
+      <td style="color:var(--purple);font-weight:600;">${p.percent||0}%</td>
+      <td><button class="btn btn-danger btn-xs" onclick="deletePrize(${idx})">🗑</button></td>
+    </tr>`).join('');
+}
+
+function deletePrize(idx) {
+  _adminPrizes.splice(idx, 1);
+  renderAdminPrizes();
+}
+
+function onPrizeTypeChange() {
+  const type  = document.getElementById('newPrizeType').value;
+  const lbl   = document.getElementById('newPrizeValueLabel');
+  const inp   = document.getElementById('newPrizeValue');
+  const labEl = document.getElementById('newPrizeLabel');
+  if (type === 'coins') {
+    lbl.textContent = 'Amount ($)'; inp.placeholder = '0.10'; inp.type = 'number';
+    labEl.placeholder = '$0.10';
+  } else if (type === 'char') {
+    lbl.textContent = 'Character ID'; inp.placeholder = '12345'; inp.type = 'text';
+    labEl.placeholder = 'ID #12345';
+  } else {
+    lbl.textContent = 'Message (optional)'; inp.placeholder = 'Thanks for playing!'; inp.type = 'text';
+    labEl.placeholder = 'Thank You!';
+  }
+}
+
+document.getElementById('addPrizeBtn')?.addEventListener('click', () => {
+  const type  = document.getElementById('newPrizeType').value;
+  const value = document.getElementById('newPrizeValue').value.trim();
+  const label = document.getElementById('newPrizeLabel').value.trim();
+  const pct   = parseFloat(document.getElementById('newPrizePct').value) || 10;
+  if (!label) { showToast('⚠️ Label is required', 'error'); return; }
+  if (type === 'coins' && !value) { showToast('⚠️ Amount is required', 'error'); return; }
+  if (type === 'char'  && !value) { showToast('⚠️ Character ID is required', 'error'); return; }
+  _adminPrizes.push({ id: 'p_' + Date.now(), type, value, label, percent: pct });
+  renderAdminPrizes();
+  document.getElementById('newPrizeValue').value = '';
+  document.getElementById('newPrizeLabel').value = '';
+  document.getElementById('newPrizePct').value = '10';
+});
+
+document.getElementById('savePrizesBtn')?.addEventListener('click', async () => {
+  const btn = document.getElementById('savePrizesBtn');
+  btn.disabled = true; btn.textContent = '…';
+  const res = await apiPost('/api/admin/wheel/prizes', { prizes: _adminPrizes });
+  btn.disabled = false; btn.textContent = '💾 Save All Prizes';
+  if (res.ok) {
+    const msg = document.getElementById('savePrizesMsg');
+    msg.style.display = 'inline';
+    setTimeout(() => msg.style.display = 'none', 2500);
+    showToast('✅ Prizes saved!', 'success');
+  } else {
+    showToast('❌ ' + res.error, 'error');
+  }
+});
+
+document.getElementById('cardUpdateShowToggle')?.addEventListener('change', async (e) => {
+  const show = e.target.checked;
+  const text = document.getElementById('cardUpdateShowText');
+  const res  = await apiPost('/api/admin/card-update/show', { show });
+  if (res.ok) {
+    text.textContent = show ? 'Visible' : 'Hidden';
+    showToast(show ? '✅ Card Update button is visible on Home' : '🙈 Card Update button hidden', 'success');
+  } else {
+    e.target.checked = !show;
+    text.textContent = e.target.checked ? 'Visible' : 'Hidden';
+    showToast('❌ ' + (res.error || 'Unable to save setting'), 'error');
+  }
+});
+
+document.getElementById('saveDailyRarityBtn')?.addEventListener('click', async () => {
+  const btn = document.getElementById('saveDailyRarityBtn');
+  const msg = document.getElementById('saveDailyRarityMsg');
+  const limits = {};
+  let invalid = false;
+  document.querySelectorAll('.daily-rarity-input').forEach(input => {
+    const value = Number(input.value);
+    if (!Number.isInteger(value) || value < 0 || value > 999) {
+      input.focus(); invalid = true;
+    }
+    limits[input.dataset.rarityKey] = value;
+  });
+  if (invalid) { showToast('⚠️ Daily limits must be whole numbers from 0 to 999', 'error'); return; }
+  btn.disabled = true; btn.textContent = '…';
+  const res = await apiPost('/api/admin/daily-rarity', { limits });
+  btn.disabled = false; btn.textContent = '💾 Save Daily Limits';
+  if (res.ok) {
+    msg.style.display = 'inline';
+    setTimeout(() => msg.style.display = 'none', 2500);
+    showToast('✅ Daily rarity limits saved!', 'success');
+  } else {
+    showToast('❌ ' + (res.error || 'Unable to save daily limits'), 'error');
+  }
+});
+
+document.getElementById('wheelShowToggle')?.addEventListener('change', async (e) => {
+  const show = e.target.checked;
+  const res  = await apiPost('/api/admin/wheel/show', { show });
+  const txt  = document.getElementById('wheelShowText');
+  if (res.ok) {
+    txt.textContent = show ? 'Visible' : 'Hidden';
+    showToast(show ? '✅ Wheel is now visible on Home' : '🙈 Wheel button hidden', 'success');
+  } else {
+    e.target.checked = !show;
+    showToast('❌ ' + res.error, 'error');
+  }
+});
+
+/* ── Secret codes ── */
+document.getElementById('addCodeBtn')?.addEventListener('click', async () => {
+  const code  = (document.getElementById('newCodeText').value || '').trim().toUpperCase();
+  const limit = parseInt(document.getElementById('newCodeLimit').value) || 0;
+  if (!code) { showToast('⚠️ Code text required', 'error'); return; }
+  const btn = document.getElementById('addCodeBtn');
+  btn.disabled = true; btn.textContent = '…';
+  const res = await apiPost('/api/admin/wheel/codes', { code, limit });
+  btn.disabled = false; btn.textContent = '+ Add Code';
+  if (res.ok) {
+    document.getElementById('newCodeText').value  = '';
+    document.getElementById('newCodeLimit').value = '0';
+    const tbody = document.getElementById('adminCodesBody');
+    document.getElementById('no-codes-row')?.remove();
+    const tr = document.createElement('tr');
+    tr.id = `code-row-${res.id}`;
+    tr.innerHTML = `
+      <td style="font-family:monospace;font-weight:700;font-size:.9rem;letter-spacing:1px;">${_escAdm(res.code)}</td>
+      <td>${res.limit === 0 ? '∞' : res.limit}</td>
+      <td style="color:var(--text2);">0</td>
+      <td style="font-size:.78rem;color:var(--text3);">just now</td>
+      <td><button class="btn btn-danger btn-xs del-code-btn" data-cid="${_escAdm(res.id)}">🗑</button></td>`;
+    tbody.appendChild(tr);
+    showToast('✅ Code added!', 'success');
+  } else {
+    showToast('❌ ' + res.error, 'error');
+  }
+});
+
+async function deleteCode(cid) {
+  if (!cid || !confirm('Delete this code?')) return;
+  const res = await apiPost(`/api/admin/wheel/codes/${encodeURIComponent(cid)}/delete`);
+  if (res.ok) {
+    document.getElementById(`code-row-${cid}`)?.remove();
+    showToast('✅ Code deleted.', 'success');
+    if (!document.querySelector('#adminCodesBody tr[id^="code-row-"]')) {
+      document.getElementById('adminCodesBody').innerHTML =
+        '<tr id="no-codes-row"><td colspan="5" style="text-align:center;color:var(--text3);font-size:.85rem;">No codes yet</td></tr>';
+    }
+  } else {
+    showToast('❌ ' + (res.error || 'Unable to delete code'), 'error');
+  }
+}
+
+// Bind both server-rendered and dynamically-added Secret Code delete buttons.
+document.getElementById('adminCodesBody')?.addEventListener('click', (event) => {
+  const btn = event.target.closest('.del-code-btn');
+  if (btn) deleteCode(btn.dataset.cid);
+});
+
+document.getElementById('maintenanceModeToggle')?.addEventListener('change', async (e) => {
+  const toggle = e.target, enabled = toggle.checked, text = document.getElementById('maintenanceModeText'), msg = document.getElementById('maintenanceModeMsg');
+  toggle.disabled = true; msg.textContent = 'Saving…';
+  const res = await apiPost('/api/admin/maintenance', {enabled});
+  if (res.ok) { text.textContent = enabled ? 'ON' : 'OFF'; msg.textContent = enabled ? 'Maintenance Mode ဖွင့်ထားပါသည်။' : 'Maintenance Mode ပိတ်ထားပါသည်။'; }
+  else { toggle.checked = !enabled; text.textContent = toggle.checked ? 'ON' : 'OFF'; msg.textContent = res.error || 'Unable to save setting'; }
+  toggle.disabled = false;
+});
+
+document.getElementById('rocketShowToggle')?.addEventListener('change', async (e) => {
+  const show = e.target.checked; const res = await apiPost('/api/admin/rocket/show', {show});
+  if (res.ok) document.getElementById('rocketShowText').textContent = show ? 'Visible' : 'Hidden';
+  else { e.target.checked = !show; showToast(`❌ ${res.error || 'Could not save Rocket setting'}`, 'error'); }
+});
+
+async function uploadEventAsset(kind, inputId) {
+  const file = document.getElementById(inputId)?.files?.[0]; if (!file) return '';
+  const form = new FormData(); form.append('file', file);
+  const response = await fetch(`/admin/event-media/${kind}`, {method:'POST', body:form, headers:{'X-CSRF-Token':document.querySelector('meta[name="csrf-token"]')?.content || ''}});
+  const data = await response.json(); if (!data.ok) throw new Error(data.error || 'Asset upload failed'); return data.url;
+}
+function addEventCardRow(card = {}) {
+  document.getElementById('eventCardsEmpty')?.remove();
+  const row = document.createElement('div'); row.className = 'event-pool-row'; row.dataset.eventCardRow = '';
+  row.innerHTML = `<input class="form-input event-card-id" type="text" placeholder="Card ID" maxlength="100" aria-label="Card ID" value="${_escAdm(card.id || '')}">
+    <input class="form-input event-card-weight" type="number" min="0" step="0.01" placeholder="Weight" aria-label="Drop weight" value="${Number(card.weight || 0)}">
+    <input class="form-input event-card-keys" type="number" min="1" max="1000000" step="1" value="${Number(card.keys_required || 6)}" aria-label="Event Keys required to redeem">
+    <button class="btn btn-danger btn-xs event-card-remove" type="button" title="Remove card">🗑</button>`;
+  document.getElementById('eventCardsRows').appendChild(row);
+}
+document.getElementById('addEventCardBtn')?.addEventListener('click', () => addEventCardRow());
+document.getElementById('eventCardsRows')?.addEventListener('click', event => {
+  const remove = event.target.closest('.event-card-remove');
+  if (!remove) return;
+  remove.closest('[data-event-card-row]')?.remove();
+});
+document.getElementById('saveEventBtn')?.addEventListener('click', async () => {
+  const btn = document.getElementById('saveEventBtn'), msg = document.getElementById('saveEventMsg'); btn.disabled = true; msg.textContent = 'Saving…';
+  try {
+    const rarity_weights = [...document.querySelectorAll('[data-event-rarity-row]')].map(row => ({
+      rarity: row.querySelector('label').textContent.trim(),
+      weight: Number(row.querySelector('.event-rarity-weight').value || 0),
+    }));
+    const event_cards = [...document.querySelectorAll('[data-event-card-row]')].map(row => ({
+      id: row.querySelector('.event-card-id').value.trim(),
+      weight: Number(row.querySelector('.event-card-weight').value || 0),
+      keys_required: Number(row.querySelector('.event-card-keys').value || 6),
+    })).filter(card => card.id);
+    const money_rewards = [...document.querySelectorAll('[data-event-money-row]')].map(row => ({
+      kind: row.dataset.kind,
+      amount: row.dataset.kind === 'money' ? Math.round(Number(row.querySelector('.event-money-amount')?.value || 0) * 100) : 0,
+      weight: Number(row.querySelector('.event-money-weight').value || 0),
+    }));
+    const payload = {enabled:document.getElementById('eventEnabledToggle').checked, title:document.getElementById('eventTitle').value.trim(), description:document.getElementById('eventDescription').value.trim(), ends_at:document.getElementById('eventEnds').value.trim(), cost_1:Math.round(Number(document.getElementById('eventCost1').value || 0) * 100), cost_10:Math.round(Number(document.getElementById('eventCost10').value || 0) * 100), rarity_weights, money_rewards, event_cards};
+    const [background_url, music_url, sfx_url] = await Promise.all([uploadEventAsset('background','eventBackgroundFile'), uploadEventAsset('music','eventMusicFile'), uploadEventAsset('sfx','eventSfxFile')]);
+    if (background_url) payload.background_url = background_url; if (music_url) payload.music_url = music_url; if (sfx_url) payload.sfx_url = sfx_url;
+    const res = await apiPost('/api/admin/event', payload); if (!res.ok) throw new Error(res.error || 'Save failed');
+    msg.textContent = '✅ Saved'; document.getElementById('eventEnabledText').textContent = payload.enabled ? 'Visible' : 'Hidden'; showToast('✅ Event settings saved', 'success');
+  } catch (error) { msg.textContent = ''; showToast('❌ ' + error.message, 'error'); } finally { btn.disabled = false; }
+});
+
+// Initialize prize rows with JS (for delete handlers)
+renderAdminPrizes();
+</script>
+{% endblock %}

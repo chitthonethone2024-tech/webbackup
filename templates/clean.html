@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Cleaning — Waifu Market{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/clean.css') }}">
+<section class="clean-shell" id="cleanShell">
+  <header class="clean-heading"><h1>✦ CLEANING ✦</h1><a href="{{ url_for('index') }}" class="btn btn-ghost">Back to Home</a></header>
+  <p class="text-muted">ရွေးထားသည့် ကဒ်အရေအတွက်ကိုသာ ဖျက်ပါမည်။ ဖျက်ပြီးပါက ပြန်ယူ၍မရပါ။ တစ်ကြိမ်လျှင် စုစုပေါင်း ကဒ် 100 အထိသာ ရွေးနိုင်ပါသည်။</p>
+  <p id="cleanNotice" role="alert"></p>
+  <div class="clean-filters"><input id="cleanSearch" class="form-input" placeholder="Search Character" aria-label="Search character"><select id="cleanRarity" class="form-input" aria-label="Filter rarity"><option value="">All</option>{% for rarity in cards|map(attribute='rarity')|unique %}<option>{{ rarity }}</option>{% endfor %}</select></div>
+  <div class="clean-grid" id="cleanGrid">
+    {% for card in cards %}
+    <article class="clean-card" data-name="{{ card.name|lower }}" data-rarity="{{ card.rarity }}" data-id="{{ card.id }}" data-refund="{{ card.refund }}">
+      <label><input type="checkbox" class="clean-select" aria-label="Select {{ card.name }}">
+        <img data-lazy-src="{{ card.char_img or '/static/img/card-placeholder.svg' }}" src="/static/img/card-placeholder.svg" width="110" height="110" alt="{{ card.name }}" decoding="async">
+        <strong>{{ card.name }}</strong><span>#{{ card.id }} · {{ card.rarity }}</span>
+      </label>
+      <div class="clean-quantity"><span>Owned: {{ card.count }} · ${{ '%.2f'|format(card.refund/100) }} each</span><label>Quantity <input class="clean-count" aria-label="Quantity for {{ card.name }}" type="number" inputmode="numeric" min="1" max="{{ card.count }}" value="1" step="1"></label></div>
+    </article>
+    {% else %}<p>No eligible cards to clean.</p>{% endfor %}
+  </div>
+  <footer class="clean-summary"><span id="cleanSummary">0 cards · $0.00</span><button class="btn btn-primary" id="cleanSubmit" disabled>Clean selected</button></footer>
+</section>
+<dialog id="cleanProgress" class="clean-progress" aria-labelledby="cleanProgressTitle">
+  <h2 id="cleanProgressTitle">Processing…</h2><strong id="cleanPercent" role="status" aria-live="polite">0%</strong>
+  <progress id="cleanBar" max="100" value="0"></progress><p id="cleanQueue">Preparing queue…</p><p id="cleanError" role="alert"></p>
+</dialog>
+<script id="cleanInitialJob" type="application/json">{{ job|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/clean.js') }}"></script>{% endblock %}

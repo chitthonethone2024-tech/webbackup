@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ event.title }} — Event{% endblock %}
+{% block body_class %}event-page{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/event.css') }}">{% endblock %}
+{% block content %}
+<div class="event-shell" data-event-config='{{ event|tojson }}' data-event-state='{{ {"event_keys":event_keys,"cards":redeem_cards}|tojson }}' data-balance-cents="{{ balance }}">
+  <div class="event-toolbar">
+    <a class="event-back" href="{{ url_for('index') }}">‹ <span>Back</span></a>
+    <button id="openEventBox" class="event-box-button" type="button" aria-haspopup="dialog" aria-controls="eventCardsModal">
+      <span class="event-box-icon" aria-hidden="true">📦</span>
+      <span class="event-box-label">Event Cards</span>
+      <span class="event-key-pill"><strong id="eventKeyCount">{{ event_keys }}</strong><small>KEYS</small></span>
+    </button>
+    <div class="event-balance" aria-label="Current wallet balance">
+      <span>Balance</span>
+      <strong id="eventBalance" aria-live="polite">{{ balance_display }}</strong>
+    </div>
+  </div>
+  <header class="event-hero"{% if event.background_url %} style="background-image:linear-gradient(180deg,rgba(5,5,20,.15),rgba(5,5,20,.96)),url('{{ event.background_url }}')"{% endif %}>
+    <div class="event-kicker">{{ 'LIMITED-TIME EVENT' if event.enabled else 'EVENT PREVIEW' }}</div>
+    <h1>{{ event.title }}</h1>
+    <p>{{ event.description }}</p>
+    {% if event.ends_at %}<small>Ends {{ event.ends_at }}</small>{% endif %}
+  </header>
+  <section class="event-stage">
+    <div id="eventBurst" class="event-burst" aria-hidden="true">✦</div>
+    <div id="eventStatus" class="event-status" aria-live="polite">{{ 'Choose your draw' if event.enabled else 'This event is currently closed.' }}</div>
+    <button id="retryEventDraw" class="event-retry-draw" type="button" hidden>Retry pending draw</button>
+    <div id="eventOpening" class="event-opening" role="status" aria-label="Opening your draw" hidden>
+      <div class="event-opening-orbit" aria-hidden="true"><i></i><i></i><i></i><span>✦</span></div>
+      <strong id="eventOpeningText">Opening your draw</strong>
+      <small id="eventOpeningKeys" hidden>One Event Key incoming</small>
+    </div>
+  </section>
+  <section id="eventResultsPanel" class="event-results-panel" hidden aria-label="Draw results">
+    <button id="closeEventResults" class="event-results-close" type="button" aria-label="Hide draw results">×</button>
+    <div id="eventResults" class="event-results" aria-live="polite"></div>
+  </section>
+  <div class="event-actions">
+    <button class="event-draw event-draw--single" data-count="1" data-cost-cents="{{ event.cost_1 }}"{% if not event.enabled %} disabled{% endif %}><span>1 DRAW</span><small>{{ event.cost_1_display }}</small></button>
+    <button class="event-draw event-draw--ten" data-count="10" data-cost-cents="{{ event.cost_10 }}"{% if not event.enabled %} disabled{% endif %}><span>10 DRAW</span><small>{{ event.cost_10_display }}</small></button>
+  </div>
+  <p class="event-note">Draw costs use your wallet balance. Cash rewards are added automatically. Every successful 10-draw earns 1 Event Key.</p>
+
+  <section id="eventCardsModal" class="event-box-modal" role="dialog" aria-modal="true" aria-labelledby="eventBoxTitle" aria-describedby="eventBoxHint" hidden>
+    <button class="event-box-backdrop" type="button" data-close-event-box aria-label="Close Event Cards"></button>
+    <div class="event-box-dialog" role="document">
+      <header class="event-box-heading">
+        <div><span class="event-box-kicker">EVENT TREASURE</span><h2 id="eventBoxTitle">Redeem Event Cards</h2></div>
+        <button id="closeEventBox" class="event-box-close" type="button" aria-label="Close">×</button>
+      </header>
+      <p id="eventBoxHint" class="event-box-hint">Earn 1 key with each successful 10-draw, then exchange keys for a featured card.</p>
+      <div class="event-box-key-total"><span>Your Event Keys</span><strong><span id="eventModalKeyCount">{{ event_keys }}</span> <small>KEYS</small></strong></div>
+      <div id="eventBoxStatus" class="event-box-status" role="status" aria-live="polite"></div>
+      <div id="eventCardList" class="event-card-list" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="eventMediaViewer" class="event-media-viewer" role="dialog" aria-modal="true" aria-label="Event Card media preview" hidden>
+    <button class="event-media-backdrop" type="button" data-close-event-media aria-label="Close media preview"></button>
+    <div class="event-media-content" role="document">
+      <button id="closeEventMedia" class="event-media-close" type="button" aria-label="Close preview">×</button>
+      <img id="eventMediaImage" alt="" hidden>
+      <video id="eventMediaVideo" controls playsinline hidden></video>
+    </div>
+  </section>
+
+  {% if event.music_url %}<audio id="eventMusic" src="{{ event.music_url }}" loop preload="none"></audio>{% endif %}
+  {% if event.sfx_url %}<audio id="eventSfx" src="{{ event.sfx_url }}" preload="none"></audio>{% endif %}
+</div>
+{% endblock %}
+{% block display_settings_extra %}
+  {% if event.music_url %}
+  <div class="display-setting event-audio-setting" role="group" aria-labelledby="eventMusicMenuLabel">
+    <span class="display-setting-label" id="eventMusicMenuLabel">Event Music</span>
+    <section class="event-audio-control" aria-label="Event background music controls">
+      <button id="eventMusicToggle" class="event-music-toggle" type="button" aria-label="Play event background music" aria-pressed="false">
+        <span id="eventMusicToggleIcon" aria-hidden="true">▶</span><span id="eventMusicToggleText">Play</span>
+      </button>
+      <label class="event-volume-label" for="eventMusicVolume">Volume</label>
+      <input id="eventMusicVolume" class="event-volume-slider" type="range" min="0" max="100" step="1" value="35" aria-label="Event background music volume">
+      <output id="eventMusicVolumeValue" class="event-volume-value" for="eventMusicVolume">35%</output>
+      <button id="eventMusicMute" class="event-music-mute" type="button" aria-label="Mute event background music" aria-pressed="false">Mute</button>
+    </section>
+  </div>
+  {% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/event.js') }}"></script>{% endblock %}
