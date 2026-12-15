@@ -1550,8 +1550,13 @@ def admin():
     for c in wheel_codes:
         c.pop("_id", None)
     page_config = all_config()
-    if db.get_ad_banner():
-        page_config["AD_BANNER_URL"] = url_for("ad_banner_media")
+    try:
+        if db.get_ad_banner():
+            page_config["AD_BANNER_URL"] = url_for("ad_banner_media")
+    except PyMongoError as error:
+        # The admin page remains useful when this optional media lookup times out.
+        app.logger.warning("Admin ad banner lookup failed; continuing without banner: %s",
+                           type(error).__name__)
     return render_template("admin.html",
                            user=current_user(), listings=listings,
                            listings_page=listings_page, listings_has_next=listings_has_next,

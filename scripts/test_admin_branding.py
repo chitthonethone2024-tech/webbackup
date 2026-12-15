@@ -130,6 +130,16 @@ class BrandingTests(unittest.TestCase):
             response.close()
             self.assertEqual(self.client.get('/site-logo').data, original)
 
+    def test_admin_page_survives_ad_banner_database_timeout(self):
+        class SimulatedDatabaseTimeout(web.PyMongoError):
+            pass
+
+        with patch.object(db.get_db(), 'get_ad_banner',
+                          side_effect=SimulatedDatabaseTimeout('simulated MongoDB timeout')):
+            response = self.client.get('/admin')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'Mini App Branding', response.data)
+
 
 if __name__ == '__main__':
     unittest.main()
